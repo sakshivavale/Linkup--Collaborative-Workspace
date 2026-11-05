@@ -1,0 +1,27 @@
+====================================================================
+               BHARATCODE - WORKSPACE ARCHITECTURE & SPEC
+====================================================================
+
+PROJECT NAME : Linkup Collaborative Workspace
+MODULE       : BharatCode Engine
+VERSION      : 1.0.0
+
+1. OVERVIEW
+-----------
+BharatCode serves as the core execution and task distribution module 
+for Linkup, enabling real-time collaboration, shared code snippets, 
+and task synchronization across users.
+
+2. MODULE BREAKDOWN
+-------------------
+- Core Server  : Node.js / Python Backend API
+- Database     : MongoDB / PostgreSQL for user session data
+- Real-time    : WebSockets / Socket.io for live editing
+- AI Assistant : Integration for code summary and optimization
+
+3. QUICK SETUP
+--------------
+1. Clone repository: git clone https://github.com/sakshivavale/Linkup--Collaborative-Workspace.git
+2. Install dependencies: npm install (or pip install -r requirements.txt)
+3. Set environment variables in .env
+4. Run development server: npm start / python app.py
