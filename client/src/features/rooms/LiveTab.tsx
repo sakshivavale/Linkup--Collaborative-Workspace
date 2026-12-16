@@ -117,6 +117,16 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     mapParticipantsFromPresence(room?.presence, activeSpeakerId)
   );
 
+  // Refs to latest streams/speaker so socket listeners do not tear down or reset participants when localStream changes
+  const localStreamRef = useRef<MediaStream | null>(mediaDevices.localStream);
+  localStreamRef.current = mediaDevices.localStream;
+  const screenStreamRef = useRef<MediaStream | null>(screenStream);
+  screenStreamRef.current = screenStream;
+  const activeSpeakerIdRef = useRef<string | null>(activeSpeakerId);
+  activeSpeakerIdRef.current = activeSpeakerId;
+  const roomPresenceRef = useRef(room?.presence);
+  roomPresenceRef.current = room?.presence;
+
   // WebRTC peer connections for two-way live camera and audio streaming
   const { remoteStreams } = usePeerConnections({
     roomId,
@@ -495,14 +505,15 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     }
   }, [inCall, roomId, micOn, camOn]);
 
+  // Sync participants when room.presence updates from room snapshot or presence:update
+  useEffect(() => {
+    if (room?.presence) {
+      setParticipants(mapParticipantsFromPresence(room.presence, activeSpeakerId));
+    }
+  }, [room?.presence, activeSpeakerId]);
+
   // Real-time presence, active speaker, and screen share socket listeners
   useEffect(() => {
-    const mapPresenceToParticipants = () => {
-      setParticipants(mapParticipantsFromPresence(room?.presence, activeSpeakerId));
-    };
-
-    mapPresenceToParticipants();
-
     const onPresenceUpdate = (data: { roomId: string; presence: any[] }) => {
       if (data.roomId !== roomId) return;
       if (Array.isArray(data.presence) && user?.id) {
@@ -511,7 +522,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           setIsHandRaised(Boolean(self.handRaised));
         }
       }
-      setParticipants(mapParticipantsFromPresence(data.presence, activeSpeakerId));
+      setParticipants(mapParticipantsFromPresence(data.presence, activeSpeakerIdRef.current));
     };
 
     // US-PERM-07: Real-time hand:changed listener (FR-4.8)
@@ -528,15 +539,16 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     const onActiveSpeaker = (data: { roomId: string; userId: string | null }) => {
       if (data.roomId !== roomId) return;
       setActiveSpeakerId(data.userId ?? null);
-      setParticipants(mapParticipantsFromPresence(room?.presence, data.userId ?? null));
+      setParticipants(mapParticipantsFromPresence(roomPresenceRef.current, data.userId ?? null));
     };
 
     // activeScreenShare itself comes from useRoom (room.activeScreenShare); this listener only
     // cleans up our own local capture if we were the one stopped (e.g. host force-stopped us).
     const onScreenStopped = (data: { roomId: string }) => {
       if (data.roomId !== roomId) return;
-      if (screenStream) {
-        screenStream.getTracks().forEach((t) => t.stop());
+      const currentScreenStream = screenStreamRef.current;
+      if (currentScreenStream) {
+        currentScreenStream.getTracks().forEach((t) => t.stop());
         setScreenStream(null);
       }
     };
@@ -552,7 +564,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         setMyPermissions(data.permissions);
         if (!isHost) {
           if (data.permissions.canScreen === false) {
-            if (activeScreenShare?.userId === user?.id || screenStream) {
+            if (activeScreenShare?.userId === user?.id || screenStreamRef.current) {
               handleStopScreenShare();
               socket.emit('screen:stop', { roomId });
             }
@@ -560,8 +572,8 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           if (data.permissions.canMic === false) {
             setMicOn(false);
             mediaDevices.stopAudioTracks();
-            if (mediaDevices.localStream) {
-              mediaDevices.localStream.getAudioTracks().forEach((track) => {
+            if (localStreamRef.current) {
+              localStreamRef.current.getAudioTracks().forEach((track) => {
                 track.enabled = false;
                 try {
                   track.stop();
@@ -587,8 +599,8 @@ export const LiveTab: React.FC<LiveTabProps> = ({
               localVideoRef.current.srcObject = null;
             }
             mediaDevices.stopVideoTracks();
-            if (mediaDevices.localStream) {
-              mediaDevices.localStream.getVideoTracks().forEach((track) => {
+            if (localStreamRef.current) {
+              localStreamRef.current.getVideoTracks().forEach((track) => {
                 try {
                   track.stop();
                 } catch {
@@ -609,8 +621,8 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           setMicOn(false);
           setMyPermissions((prev) => (prev ? { ...prev, canMic: false } : null));
           mediaDevices.stopAudioTracks();
-          if (mediaDevices.localStream) {
-            mediaDevices.localStream.getAudioTracks().forEach((track) => {
+          if (localStreamRef.current) {
+            localStreamRef.current.getAudioTracks().forEach((track) => {
               track.enabled = false;
               try {
                 track.stop();
@@ -637,8 +649,8 @@ export const LiveTab: React.FC<LiveTabProps> = ({
             localVideoRef.current.srcObject = null;
           }
           mediaDevices.stopVideoTracks();
-          if (mediaDevices.localStream) {
-            mediaDevices.localStream.getVideoTracks().forEach((track) => {
+          if (localStreamRef.current) {
+            localStreamRef.current.getVideoTracks().forEach((track) => {
               try {
                 track.stop();
               } catch {
@@ -649,7 +661,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         }
         if (data.patch.canScreen === false) {
           setMyPermissions((prev) => (prev ? { ...prev, canScreen: false } : null));
-          if (activeScreenShare?.userId === user?.id || screenStream) {
+          if (activeScreenShare?.userId === user?.id || screenStreamRef.current) {
             handleStopScreenShare();
             socket.emit('screen:stop', { roomId });
           }
@@ -676,14 +688,10 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     };
   }, [
     activeScreenShare?.userId,
-    activeSpeakerId,
     isHost,
-    mediaDevices.localStream,
     mediaDevices.stopAudioTracks,
     mediaDevices.stopVideoTracks,
     roomId,
-    room,
-    screenStream,
     user?.id,
   ]);
 

@@ -357,6 +357,7 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
                 localStream.removeTrack(oldTrack);
               });
               localStream.addTrack(newAudioTrack);
+              setLocalStream(new MediaStream(localStream.getTracks()));
 
               // Update audio level meter with new track
               setupAudioMeter(newStream);
@@ -430,6 +431,7 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
                   localStream.removeTrack(oldTrack);
                 });
                 localStream.addTrack(newVideoTrack);
+                setLocalStream(new MediaStream(localStream.getTracks()));
               }
 
               // Update preview stream as well

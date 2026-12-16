@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Participant } from './participantUtils';
 
 export type { Participant };
@@ -26,6 +26,7 @@ export default function ParticipantTile({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [hasLiveVideoFrame, setHasLiveVideoFrame] = useState(false);
 
   const participantId = participant?.id;
   const participantStream = participant?.stream;
@@ -39,55 +40,154 @@ export default function ParticipantTile({
   // Attach video stream to video element when stream is present and camera is on
   useEffect(() => {
     if (!videoRef.current) return;
-    if (participantStream && !cameraOff) {
-      try {
-        // Always mute the video element so browser autoplay policy never blocks video rendering
-        // Audio for remote participants is handled independently by the dedicated audioRef element
-        videoRef.current.muted = true;
-        if (videoRef.current.srcObject !== participantStream) {
-          videoRef.current.srcObject = participantStream as any;
-        }
-        videoRef.current.play().catch(() => {});
-      } catch (err) {
-        // ignore attach errors in demo
-      }
 
-      // Listen for track onunmute so when a remote user activates their camera, playback resumes immediately
-      const stream = participantStream as MediaStream;
-      if (stream && typeof stream.getVideoTracks === 'function') {
-        const vTracks = stream.getVideoTracks();
-        vTracks.forEach((t) => {
-          t.onunmute = () => {
-            if (videoRef.current) {
-              videoRef.current.play().catch(() => {});
-            }
-          };
+    if (!participantStream || cameraOff) {
+      videoRef.current.srcObject = null;
+      setHasLiveVideoFrame(false);
+      return;
+    }
+
+    const videoEl = videoRef.current;
+    const stream = participantStream as MediaStream;
+
+    const tryPlay = () => {
+      if (!videoRef.current) return;
+      const playPromise = videoRef.current.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err) => {
+          if (err?.name !== 'AbortError') {
+            console.warn(`[ParticipantTile:${participantId}] video.play() notice:`, err?.message || err);
+          }
         });
       }
-    } else {
-      videoRef.current.srcObject = null;
+    };
+
+    const evaluateVideoTracks = () => {
+      const vTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+      const activeTrack = vTracks.find((t) => t.readyState === 'live' && t.enabled && !t.muted);
+      setHasLiveVideoFrame(Boolean(activeTrack) || isSelf);
+      if (vTracks.some((t) => t.readyState === 'live')) {
+        tryPlay();
+      }
+    };
+
+    try {
+      // Always mute the video element so browser autoplay policy never blocks video rendering;
+      // audio for remote participants is played via the dedicated audio element.
+      videoRef.current.muted = true;
+      if (videoRef.current.srcObject !== stream) {
+        videoRef.current.srcObject = stream;
+      }
+      const vTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+      console.log(`[ParticipantTile:${participantId}] Attached video stream`, {
+        isSelf,
+        videoTracks: vTracks.map((t) => ({
+          id: t.id,
+          readyState: t.readyState,
+          enabled: t.enabled,
+          muted: t.muted,
+        })),
+      });
+      evaluateVideoTracks();
+      tryPlay();
+    } catch (err) {
+      console.warn(`[ParticipantTile:${participantId}] Failed to attach video stream:`, err);
     }
-  }, [participantStream, cameraOff, isSelf]);
+
+    const handlePlaying = () => {
+      setHasLiveVideoFrame(true);
+    };
+
+    const handleLoadedMetadata = () => {
+      tryPlay();
+      evaluateVideoTracks();
+    };
+
+    const trackedVideoTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+    const handleTrackUnmute = () => {
+      console.log(`[ParticipantTile:${participantId}] Video track unmuted`);
+      evaluateVideoTracks();
+      tryPlay();
+    };
+    const handleTrackEnded = () => {
+      evaluateVideoTracks();
+    };
+    const handleStreamTrackChange = () => {
+      if (videoRef.current && videoRef.current.srcObject !== stream) {
+        videoRef.current.srcObject = stream;
+      }
+      evaluateVideoTracks();
+      tryPlay();
+    };
+
+    videoEl.addEventListener('playing', handlePlaying);
+    videoEl.addEventListener('loadeddata', handlePlaying);
+    videoEl.addEventListener('loadedmetadata', handleLoadedMetadata);
+    trackedVideoTracks.forEach((t) => {
+      t.onunmute = handleTrackUnmute;
+      t.addEventListener('ended', handleTrackEnded);
+    });
+    if (typeof stream.addEventListener === 'function') {
+      stream.addEventListener('addtrack', handleStreamTrackChange);
+      stream.addEventListener('removetrack', handleStreamTrackChange);
+    }
+
+    return () => {
+      videoEl.removeEventListener('playing', handlePlaying);
+      videoEl.removeEventListener('loadeddata', handlePlaying);
+      videoEl.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      trackedVideoTracks.forEach((t) => {
+        if (t.onunmute === handleTrackUnmute) {
+          t.onunmute = null;
+        }
+        t.removeEventListener('ended', handleTrackEnded);
+      });
+      if (typeof stream.removeEventListener === 'function') {
+        stream.removeEventListener('addtrack', handleStreamTrackChange);
+        stream.removeEventListener('removetrack', handleStreamTrackChange);
+      }
+    };
+  }, [participantId, participantStream, cameraOff, isSelf]);
 
   // For remote participants, play audio even if camera is off
   useEffect(() => {
-    if (!audioRef.current || isSelf) return;
-    if (participantStream) {
-      try {
-        const stream = participantStream as MediaStream;
-        if (stream.getAudioTracks && stream.getAudioTracks().length > 0) {
-          if (audioRef.current.srcObject !== stream) {
-            audioRef.current.srcObject = stream;
-          }
-          audioRef.current.play().catch(() => {});
-        }
-      } catch (err) {
-        // ignore audio attach errors
-      }
-    } else {
-      audioRef.current.srcObject = null;
+    const audioEl = audioRef.current;
+    if (!audioEl || isSelf) return;
+
+    if (!participantStream) {
+      audioEl.srcObject = null;
+      return;
     }
-  }, [participantStream, isSelf]);
+
+    const stream = participantStream as MediaStream;
+    const attachAudio = () => {
+      if (!audioRef.current) return;
+      if (stream.getAudioTracks && stream.getAudioTracks().length > 0) {
+        if (audioRef.current.srcObject !== stream) {
+          audioRef.current.srcObject = stream;
+        }
+        const playPromise = audioRef.current.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            if (err?.name !== 'AbortError') {
+              console.warn(`[ParticipantTile:${participantId}] audio.play() notice:`, err?.message || err);
+            }
+          });
+        }
+      }
+    };
+
+    try {
+      attachAudio();
+    } catch {
+      // ignore audio attach errors
+    }
+
+    if (typeof stream.addEventListener === 'function') {
+      stream.addEventListener('addtrack', attachAudio);
+      return () => stream.removeEventListener('addtrack', attachAudio);
+    }
+  }, [participantId, participantStream, isSelf]);
 
   if (!participant || !participantId) {
     return null;
@@ -137,13 +237,23 @@ export default function ParticipantTile({
           </div>
         </div>
       ) : (
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={`w-full ${isStrip ? 'h-28' : 'h-36 sm:h-40'} object-cover bg-black`}
-        />
+        <div className={`relative w-full ${isStrip ? 'h-28' : 'h-36 sm:h-40'} bg-black`}>
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-cover bg-black"
+          />
+          {!isSelf && !hasLiveVideoFrame && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-slate-900/85 text-slate-300 pointer-events-none">
+              <div className="w-9 h-9 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-white font-bold text-xs shadow">
+                {(name.charAt(0) || '?').toUpperCase()}
+              </div>
+              <span className="text-[10px] font-medium text-slate-400">Connecting video…</span>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="absolute left-0 right-0 bottom-0 p-2 bg-gradient-to-t from-black/85 via-black/50 to-transparent flex items-center justify-between">
