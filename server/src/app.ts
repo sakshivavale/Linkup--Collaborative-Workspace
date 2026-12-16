@@ -1756,6 +1756,10 @@ app.patch(
         permissions: result.permissions,
         by: user.id,
       });
+      console.log(
+        `[Room API] Emitted perm:changed for user ${targetUserId} in room ${roomId}:`,
+        result.permissions
+      );
     }
 
     // Update LiveKit server participant permissions if session is active

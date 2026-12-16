@@ -186,6 +186,19 @@ export function useRoom(roomId: string | undefined): UseRoomResult {
       });
     };
 
+    const onPermBulk = (data: { roomId: string; patch: Record<string, boolean> }) => {
+      if (data.roomId !== roomId || !data.patch) return;
+      setRoom((prev) => {
+        if (!prev) return prev;
+        const members = prev.members?.map((m) =>
+          m && m.memberRole !== 'host'
+            ? { ...m, permissions: { ...m.permissions, ...data.patch } }
+            : m
+        );
+        return { ...prev, members };
+      });
+    };
+
     const onScreenStarted = (data: { roomId: string; userId: string; userName: string }) => {
       if (data.roomId !== roomId) return;
       setRoom((prev) =>
@@ -236,6 +249,7 @@ export function useRoom(roomId: string | undefined): UseRoomResult {
     };
 
     socket.on('perm:changed', onPermChanged);
+    socket.on('perm:bulk', onPermBulk);
     socket.on('screen:started', onScreenStarted);
     socket.on('screen:stopped', onScreenStopped);
     socket.on('member:joined', onMemberJoined);
@@ -245,6 +259,7 @@ export function useRoom(roomId: string | undefined): UseRoomResult {
     return () => {
       cancelled = true;
       socket.off('perm:changed', onPermChanged);
+      socket.off('perm:bulk', onPermBulk);
       socket.off('screen:started', onScreenStarted);
       socket.off('screen:stopped', onScreenStopped);
       socket.off('member:joined', onMemberJoined);

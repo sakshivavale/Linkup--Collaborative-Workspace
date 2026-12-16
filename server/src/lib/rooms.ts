@@ -511,7 +511,7 @@ export async function getRoomForUser(
         canMic: Boolean(member.can_mic),
         canCamera: Boolean(member.can_camera),
         canScreen: Boolean(member.can_screen),
-        canWhiteboard: profile?.role === 'teacher' || member.member_role === 'host' ? Boolean(member.can_whiteboard) : false,
+        canWhiteboard: member.member_role === 'host' ? true : Boolean(member.can_whiteboard),
         canCode: Boolean(member.can_code),
       },
       joinedAt: member.joined_at,
