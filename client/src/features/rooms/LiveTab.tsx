@@ -489,10 +489,27 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     socket.emit('screen:stop', { roomId });
   };
 
+  const micOnRef = useRef(micOn);
+  micOnRef.current = micOn;
+  const camOnRef = useRef(camOn);
+  camOnRef.current = camOn;
+
   useEffect(() => {
     if (inCall && roomId) {
       socket.emit('live:joined', { roomId });
+      const handleRoomJoined = (data: { roomId?: string }) => {
+        if (!data?.roomId || data.roomId === roomId) {
+          socket.emit('live:joined', { roomId });
+          socket.emit('live:media-state', {
+            roomId,
+            micOn: micOnRef.current,
+            cameraOn: camOnRef.current,
+          });
+        }
+      };
+      socket.on('room:joined', handleRoomJoined);
       return () => {
+        socket.off('room:joined', handleRoomJoined);
         socket.emit('live:left', { roomId });
       };
     }

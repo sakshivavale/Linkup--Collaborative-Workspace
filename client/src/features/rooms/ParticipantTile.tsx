@@ -65,7 +65,12 @@ export default function ParticipantTile({
     const evaluateVideoTracks = () => {
       const vTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
       const activeTrack = vTracks.find((t) => t.readyState === 'live' && t.enabled && !t.muted);
-      setHasLiveVideoFrame(Boolean(activeTrack) || isSelf);
+      const hasDecodedFrame =
+        Boolean(videoRef.current) &&
+        videoRef.current!.readyState >= 2 &&
+        videoRef.current!.videoWidth > 0 &&
+        vTracks.some((t) => t.readyState === 'live');
+      setHasLiveVideoFrame(Boolean(activeTrack) || hasDecodedFrame || isSelf);
       if (vTracks.some((t) => t.readyState === 'live')) {
         tryPlay();
       }
@@ -95,7 +100,10 @@ export default function ParticipantTile({
     }
 
     const handlePlaying = () => {
-      setHasLiveVideoFrame(true);
+      evaluateVideoTracks();
+      if (videoRef.current && videoRef.current.videoWidth > 0) {
+        setHasLiveVideoFrame(true);
+      }
     };
 
     const handleLoadedMetadata = () => {
@@ -121,10 +129,13 @@ export default function ParticipantTile({
     };
 
     videoEl.addEventListener('playing', handlePlaying);
+    videoEl.addEventListener('canplay', handlePlaying);
+    videoEl.addEventListener('resize', handlePlaying);
     videoEl.addEventListener('loadeddata', handlePlaying);
     videoEl.addEventListener('loadedmetadata', handleLoadedMetadata);
+    // Use addEventListener('unmute') instead of overwriting track.onunmute set by usePeerConnections
     trackedVideoTracks.forEach((t) => {
-      t.onunmute = handleTrackUnmute;
+      t.addEventListener('unmute', handleTrackUnmute);
       t.addEventListener('ended', handleTrackEnded);
     });
     if (typeof stream.addEventListener === 'function') {
@@ -132,14 +143,37 @@ export default function ParticipantTile({
       stream.addEventListener('removetrack', handleStreamTrackChange);
     }
 
+    // Safety poll while waiting for first decoded frame in case unmute/resize fired during attachment
+    let framePollId: number | undefined;
+    if (!isSelf) {
+      framePollId = window.setInterval(() => {
+        const el = videoRef.current;
+        if (!el) return;
+        const vTracks = typeof stream.getVideoTracks === 'function' ? stream.getVideoTracks() : [];
+        const liveUnmuted = vTracks.some((t) => t.readyState === 'live' && t.enabled && !t.muted);
+        const decoded = el.readyState >= 2 && el.videoWidth > 0 && vTracks.some((t) => t.readyState === 'live');
+        if (liveUnmuted || decoded) {
+          setHasLiveVideoFrame(true);
+          if (el.paused) tryPlay();
+          if (framePollId !== undefined) {
+            window.clearInterval(framePollId);
+            framePollId = undefined;
+          }
+        }
+      }, 300);
+    }
+
     return () => {
+      if (framePollId !== undefined) {
+        window.clearInterval(framePollId);
+      }
       videoEl.removeEventListener('playing', handlePlaying);
+      videoEl.removeEventListener('canplay', handlePlaying);
+      videoEl.removeEventListener('resize', handlePlaying);
       videoEl.removeEventListener('loadeddata', handlePlaying);
       videoEl.removeEventListener('loadedmetadata', handleLoadedMetadata);
       trackedVideoTracks.forEach((t) => {
-        if (t.onunmute === handleTrackUnmute) {
-          t.onunmute = null;
-        }
+        t.removeEventListener('unmute', handleTrackUnmute);
         t.removeEventListener('ended', handleTrackEnded);
       });
       if (typeof stream.removeEventListener === 'function') {
