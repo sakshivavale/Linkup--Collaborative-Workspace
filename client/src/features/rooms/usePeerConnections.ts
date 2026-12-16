@@ -24,6 +24,43 @@ interface UsePeerConnectionsOptions {
   micOn: boolean;
 }
 
+interface PeerMeta {
+  makingOffer: boolean;
+  pendingNegotiation: boolean;
+  remoteIceUfrag: string | null;
+  targetSocketId: string | null;
+}
+
+function extractIceUfrag(sdp?: string): string | null {
+  if (!sdp) return null;
+  const match = sdp.match(/^a=ice-ufrag:([^\r\n]+)/m);
+  return match ? match[1].trim() : null;
+}
+
+function findTransceiverByKind(
+  pc: RTCPeerConnection,
+  kind: 'audio' | 'video'
+): RTCRtpTransceiver | undefined {
+  if (typeof pc.getTransceivers !== 'function') return undefined;
+  const transceivers = pc.getTransceivers().filter((t) => !(t as any).stopped);
+  // Prefer negotiated transceivers (mid !== null) so local tracks attach to active m-lines
+  return (
+    transceivers.find(
+      (t) =>
+        t.mid !== null &&
+        (t.receiver?.track?.kind === kind ||
+          t.sender?.track?.kind === kind ||
+          (t.sender as any)?.trackType === kind)
+    ) ||
+    transceivers.find(
+      (t) =>
+        t.receiver?.track?.kind === kind ||
+        t.sender?.track?.kind === kind ||
+        (t.sender as any)?.trackType === kind
+    )
+  );
+}
+
 export function usePeerConnections({
   roomId,
   currentUserId,
@@ -38,8 +75,12 @@ export function usePeerConnections({
 
   // RTCPeerConnections keyed by remote userId
   const peerConnectionsRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  // Per-peer signaling & negotiation state
+  const peerMetaRef = useRef<Map<string, PeerMeta>>(new Map());
   // Pending ICE candidates received before remote description was ready
   const pendingIceCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  // Fallback timers for non-initiator peers in case initiator didn't send an offer (e.g. fast reload)
+  const fallbackOfferTimersRef = useRef<Map<string, number>>(new Map());
 
   // Refs for current media states so async callbacks access latest tracks without recreation
   const localStreamRef = useRef<MediaStream | null>(localStream);
@@ -49,132 +90,363 @@ export function usePeerConnections({
   const micOnRef = useRef<boolean>(micOn);
   micOnRef.current = micOn;
 
-  /**
-   * Helper to attach or replace tracks on a given RTCPeerConnection
-   */
-  const syncLocalTracksToPeer = useCallback((pc: RTCPeerConnection) => {
-    const stream = localStreamRef.current;
-    const isCam = camOnRef.current;
-    const isMic = micOnRef.current;
-
-    const audioTrack = isMic && stream ? stream.getAudioTracks()[0] ?? null : null;
-    const videoTrack = isCam && stream ? stream.getVideoTracks()[0] ?? null : null;
-
-    // Use transceivers where supported to accurately pair media kinds even if sender.track is null
-    const transceivers = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
-    const senders = pc.getSenders();
-
-    // 1. Audio track sync
-    const audioTransceiver = transceivers.find(
-      (t) => t.sender?.track?.kind === 'audio' || t.receiver?.track?.kind === 'audio'
-    );
-    const audioSender = audioTransceiver?.sender || senders.find(
-      (s) => s.track?.kind === 'audio' || (!s.track && (s as any).trackType === 'audio')
-    );
-    if (audioSender) {
-      if (audioTransceiver && isMic && audioTrack && audioTransceiver.direction !== 'sendrecv') {
-        try { audioTransceiver.direction = 'sendrecv'; } catch {}
-      }
-      audioSender.replaceTrack(audioTrack).catch((err) => {
-        console.warn('[WebRTC] Error replacing audio track:', err);
-      });
+  const getOrCreateMeta = useCallback((peerId: string): PeerMeta => {
+    let meta = peerMetaRef.current.get(peerId);
+    if (!meta) {
+      meta = {
+        makingOffer: false,
+        pendingNegotiation: false,
+        remoteIceUfrag: null,
+        targetSocketId: null,
+      };
+      peerMetaRef.current.set(peerId, meta);
     }
-
-    // 2. Video track sync
-    const videoTransceiver = transceivers.find(
-      (t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video'
-    );
-    const videoSender = videoTransceiver?.sender || senders.find(
-      (s) => s.track?.kind === 'video' || (!s.track && (s as any).trackType === 'video')
-    );
-    if (videoSender) {
-      if (videoTransceiver && isCam && videoTrack && videoTransceiver.direction !== 'sendrecv') {
-        try { videoTransceiver.direction = 'sendrecv'; } catch {}
-      }
-      videoSender.replaceTrack(videoTrack).catch((err) => {
-        console.warn('[WebRTC] Error replacing video track:', err);
-      });
-    }
+    return meta;
   }, []);
 
+  const closePeerConnection = useCallback((peerId: string) => {
+    const timerId = fallbackOfferTimersRef.current.get(peerId);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      fallbackOfferTimersRef.current.delete(peerId);
+    }
+    const existingPc = peerConnectionsRef.current.get(peerId);
+    if (existingPc) {
+      try {
+        existingPc.onicecandidate = null;
+        existingPc.ontrack = null;
+        existingPc.onconnectionstatechange = null;
+        existingPc.oniceconnectionstatechange = null;
+        existingPc.onsignalingstatechange = null;
+        existingPc.close();
+      } catch {
+        // Ignore close errors
+      }
+      peerConnectionsRef.current.delete(peerId);
+    }
+    peerMetaRef.current.delete(peerId);
+    pendingIceCandidatesRef.current.delete(peerId);
+  }, []);
+
+  const flushPendingIceCandidates = useCallback(
+    async (peerId: string, pc: RTCPeerConnection) => {
+      const buffered = pendingIceCandidatesRef.current.get(peerId);
+      if (!buffered || buffered.length === 0) return;
+      pendingIceCandidatesRef.current.delete(peerId);
+      console.log(`[WebRTC] Flushing ${buffered.length} buffered ICE candidate(s) for ${peerId}`);
+      for (const candidate of buffered) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (err) {
+          console.warn(`[WebRTC] Failed adding buffered ICE candidate for ${peerId}:`, err);
+        }
+      }
+    },
+    []
+  );
+
   /**
-   * Create and configure an RTCPeerConnection for a remote peer
+   * Initiate or renegotiate SDP offer with a remote peer using Perfect Negotiation locking.
+   */
+  const negotiatePeer = useCallback(
+    async (peerId: string, pcOverride?: RTCPeerConnection) => {
+      const pc = pcOverride || peerConnectionsRef.current.get(peerId);
+      if (!pc || pc.signalingState === 'closed') return;
+
+      const meta = getOrCreateMeta(peerId);
+      if (meta.makingOffer || pc.signalingState !== 'stable') {
+        meta.pendingNegotiation = true;
+        console.log(
+          `[WebRTC] Deferring negotiation for ${peerId} (makingOffer=${meta.makingOffer}, signalingState=${pc.signalingState})`
+        );
+        return;
+      }
+
+      meta.makingOffer = true;
+      meta.pendingNegotiation = false;
+      try {
+        const offer = await pc.createOffer();
+        if (pc.signalingState !== 'stable') {
+          meta.pendingNegotiation = true;
+          return;
+        }
+        await pc.setLocalDescription(offer);
+        const payload: Record<string, any> = {
+          roomId,
+          targetUserId: peerId,
+          sdp: pc.localDescription || offer,
+          streamType: 'video',
+        };
+        if (meta.targetSocketId) {
+          payload.targetSocketId = meta.targetSocketId;
+        }
+        socket.emit('webrtc:offer', payload);
+        console.log(`[WebRTC] Sent video offer to ${peerId}`, {
+          targetSocketId: meta.targetSocketId,
+          transceivers:
+            typeof pc.getTransceivers === 'function'
+              ? pc.getTransceivers().map((t) => ({
+                  mid: t.mid,
+                  kind: t.receiver?.track?.kind || t.sender?.track?.kind,
+                  dir: t.direction,
+                  curDir: t.currentDirection,
+                  hasSenderTrack: Boolean(t.sender?.track),
+                }))
+              : [],
+        });
+      } catch (err) {
+        console.warn(`[WebRTC] Failed to create/send offer to ${peerId}:`, err);
+      } finally {
+        meta.makingOffer = false;
+      }
+    },
+    [roomId, getOrCreateMeta]
+  );
+
+  /**
+   * Attach or replace local audio/video tracks on a peer connection, and trigger renegotiation
+   * if a transceiver needs its negotiated direction upgraded to send media.
+   */
+  const syncLocalTracksToPeer = useCallback(
+    async (pc: RTCPeerConnection, peerId: string, allowRenegotiate = true) => {
+      if (pc.signalingState === 'closed') return;
+
+      const stream = localStreamRef.current;
+      const isCam = camOnRef.current;
+      const isMic = micOnRef.current;
+
+      const audioTrack =
+        isMic && stream
+          ? stream.getAudioTracks().find((t) => t.readyState === 'live') ?? null
+          : null;
+      const videoTrack =
+        isCam && stream
+          ? stream.getVideoTracks().find((t) => t.readyState === 'live') ?? null
+          : null;
+
+      let needsRenegotiation = false;
+
+      const syncKind = async (kind: 'audio' | 'video', targetTrack: MediaStreamTrack | null) => {
+        let transceiver = findTransceiverByKind(pc, kind);
+
+        if (!transceiver) {
+          if (!targetTrack) return;
+          // Remote SDP did not include this media section yet (e.g. audio-only initial offer)
+          const addedTransceiver = pc.addTransceiver(kind, {
+            direction: 'sendrecv',
+            streams: stream ? [stream] : [],
+          });
+          (addedTransceiver.sender as any).trackType = kind;
+          await addedTransceiver.sender.replaceTrack(targetTrack);
+          needsRenegotiation = true;
+          console.log(`[WebRTC] Added missing ${kind} transceiver for ${peerId}; scheduling renegotiation`);
+          return;
+        }
+
+        if (targetTrack && transceiver.direction !== 'sendrecv') {
+          try {
+            if (kind === 'video') {
+              const videoTransceiver = transceiver;
+              videoTransceiver.direction = 'sendrecv';
+            } else {
+              transceiver.direction = 'sendrecv';
+            }
+          } catch {
+            // Ignore read-only direction in older browsers
+          }
+          if (transceiver.currentDirection !== 'sendrecv' && transceiver.currentDirection !== 'sendonly') {
+            needsRenegotiation = true;
+          }
+        }
+
+        const previousTrack = transceiver.sender.track;
+        if (previousTrack !== targetTrack) {
+          try {
+            await transceiver.sender.replaceTrack(targetTrack);
+            console.log(`[WebRTC] Replaced ${kind} track for ${peerId}`, {
+              hasTrack: Boolean(targetTrack),
+              trackId: targetTrack?.id,
+              readyState: targetTrack?.readyState,
+              mid: transceiver.mid,
+              direction: transceiver.direction,
+              currentDirection: transceiver.currentDirection,
+            });
+          } catch (err) {
+            console.warn(`[WebRTC] Error replacing ${kind} track for ${peerId}:`, err);
+          }
+        }
+
+        // If we now have an active track to send, ensure the negotiated m-line actually permits sending
+        if (
+          targetTrack &&
+          transceiver.mid !== null &&
+          transceiver.currentDirection !== null &&
+          transceiver.currentDirection !== 'sendrecv' &&
+          transceiver.currentDirection !== 'sendonly'
+        ) {
+          needsRenegotiation = true;
+        }
+      };
+
+      await syncKind('audio', audioTrack);
+      await syncKind('video', videoTrack);
+
+      if (allowRenegotiate && needsRenegotiation) {
+        await negotiatePeer(peerId, pc);
+      }
+    },
+    [negotiatePeer]
+  );
+
+  /**
+   * Create and configure an RTCPeerConnection for a remote peer.
+   * Only add initial sendrecv transceivers when creating as the offerer;
+   * answerers let setRemoteDescription(offer) create the mid-associated transceivers first.
    */
   const createPeerConnection = useCallback(
-    (remoteUserId: string): RTCPeerConnection => {
-      console.log(`[WebRTC] Creating RTCPeerConnection for user: ${remoteUserId}`);
+    (remoteUserId: string, asOfferer: boolean): RTCPeerConnection => {
+      console.log(`[WebRTC] Creating RTCPeerConnection for user ${remoteUserId} (asOfferer=${asOfferer})`);
       const pc = new RTCPeerConnection(ICE_SERVERS);
       peerConnectionsRef.current.set(remoteUserId, pc);
+      getOrCreateMeta(remoteUserId);
 
-      // Add bidirectional transceivers so senders exist immediately
-      const audioTransceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
-      const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+      if (asOfferer) {
+        const audioTransceiver = pc.addTransceiver('audio', { direction: 'sendrecv' });
+        const videoTransceiver = pc.addTransceiver('video', { direction: 'sendrecv' });
+        (audioTransceiver.sender as any).trackType = 'audio';
+        (videoTransceiver.sender as any).trackType = 'video';
 
-      // Tag senders so we can identify them even when track is null
-      (audioTransceiver.sender as any).trackType = 'audio';
-      (videoTransceiver.sender as any).trackType = 'video';
-
-      // Attach current local tracks if active
-      const stream = localStreamRef.current;
-      if (micOnRef.current && stream) {
-        const aTrack = stream.getAudioTracks()[0];
-        if (aTrack) audioTransceiver.sender.replaceTrack(aTrack).catch(() => {});
-      }
-      if (camOnRef.current && stream) {
-        const vTrack = stream.getVideoTracks()[0];
-        if (vTrack) videoTransceiver.sender.replaceTrack(vTrack).catch(() => {});
+        const stream = localStreamRef.current;
+        if (micOnRef.current && stream) {
+          const aTrack = stream.getAudioTracks().find((t) => t.readyState === 'live');
+          if (aTrack) {
+            audioTransceiver.sender.replaceTrack(aTrack).catch((err) => {
+              console.warn(`[WebRTC] Initial audio attach failed for ${remoteUserId}:`, err);
+            });
+          }
+        }
+        if (camOnRef.current && stream) {
+          const vTrack = stream.getVideoTracks().find((t) => t.readyState === 'live');
+          if (vTrack) {
+            videoTransceiver.sender.replaceTrack(vTrack).catch((err) => {
+              console.warn(`[WebRTC] Initial video attach failed for ${remoteUserId}:`, err);
+            });
+          }
+        }
       }
 
       // Handle ICE candidates generated by this browser
       pc.onicecandidate = (event) => {
         if (event.candidate) {
-          socket.emit('webrtc:ice-candidate', {
+          const meta = peerMetaRef.current.get(remoteUserId);
+          const payload: Record<string, any> = {
             roomId,
             targetUserId: remoteUserId,
             candidate: event.candidate.toJSON(),
             streamType: 'video',
-          });
+          };
+          if (meta?.targetSocketId) {
+            payload.targetSocketId = meta.targetSocketId;
+          }
+          socket.emit('webrtc:ice-candidate', payload);
+        } else {
+          console.log(`[WebRTC] ICE gathering complete for ${remoteUserId}`);
         }
       };
 
       // Handle incoming remote media tracks
       pc.ontrack = (event) => {
-        console.log(`[WebRTC] Received remote track (${event.track.kind}) from ${remoteUserId}`);
-        setRemoteStreams((prev) => {
-          const next = new Map(prev);
-          const existing = next.get(remoteUserId);
-          if (existing) {
-            if (!existing.getTracks().some((t) => t.id === event.track.id)) {
-              existing.addTrack(event.track);
-            }
-            next.set(remoteUserId, new MediaStream(existing.getTracks()));
-          } else {
-            const newStream = event.streams[0] || new MediaStream([event.track]);
-            next.set(remoteUserId, newStream);
-          }
-          return next;
+        const track = event.track;
+        console.log(`[WebRTC] ontrack (${track.kind}) from ${remoteUserId}`, {
+          trackId: track.id,
+          readyState: track.readyState,
+          muted: track.muted,
+          enabled: track.enabled,
+          mid: event.transceiver?.mid,
+          streamsCount: event.streams?.length ?? 0,
         });
 
-        // Trigger remote stream update when track un-mutes (e.g. remote peer turns on camera)
-        event.track.onunmute = () => {
-          console.log(`[WebRTC] Remote track unmuted (${event.track.kind}) from ${remoteUserId}`);
+        const refreshPeerStream = (incomingTrack?: MediaStreamTrack) => {
           setRemoteStreams((prev) => {
             const next = new Map(prev);
-            const current = next.get(remoteUserId);
-            if (current) {
-              next.set(remoteUserId, new MediaStream(current.getTracks()));
+            const existing = next.get(remoteUserId);
+            const tracks = existing ? [...existing.getTracks()] : [];
+
+            if (incomingTrack) {
+              // Replace older/ended tracks of the same kind so stale tracks do not shadow new ones
+              const filtered = tracks.filter(
+                (t) =>
+                  t.id === incomingTrack.id ||
+                  (t.kind !== incomingTrack.kind && t.readyState !== 'ended')
+              );
+              if (!filtered.some((t) => t.id === incomingTrack.id)) {
+                filtered.push(incomingTrack);
+              }
+              next.set(remoteUserId, new MediaStream(filtered));
+            } else if (existing) {
+              const liveTracks = tracks.filter((t) => t.readyState !== 'ended');
+              if (liveTracks.length > 0) {
+                next.set(remoteUserId, new MediaStream(liveTracks));
+              } else {
+                next.delete(remoteUserId);
+              }
             }
             return next;
           });
         };
 
-        event.track.onended = () => {
-          console.log(`[WebRTC] Remote track ended (${event.track.kind}) from ${remoteUserId}`);
+        refreshPeerStream(track);
+
+        event.track.onunmute = () => {
+          console.log(`[WebRTC] Remote track unmuted (${track.kind}) from ${remoteUserId}`, {
+            trackId: track.id,
+            readyState: track.readyState,
+            enabled: track.enabled,
+          });
+          refreshPeerStream(track);
         };
+
+        const handleMute = () => {
+          console.log(`[WebRTC] Remote track muted (${track.kind}) from ${remoteUserId}`, {
+            trackId: track.id,
+          });
+        };
+
+        const handleEnded = () => {
+          console.log(`[WebRTC] Remote track ended (${track.kind}) from ${remoteUserId}`, {
+            trackId: track.id,
+          });
+          refreshPeerStream();
+        };
+
+        track.addEventListener('mute', handleMute);
+        track.addEventListener('ended', handleEnded);
+      };
+
+      pc.onsignalingstatechange = () => {
+        console.log(`[WebRTC] Signaling state for ${remoteUserId}: ${pc.signalingState}`);
+        if (pc.signalingState === 'stable') {
+          const meta = peerMetaRef.current.get(remoteUserId);
+          if (meta?.pendingNegotiation) {
+            meta.pendingNegotiation = false;
+            negotiatePeer(remoteUserId, pc);
+          }
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        console.log(`[WebRTC] ICE connection state for ${remoteUserId}: ${pc.iceConnectionState}`);
+        if (pc.iceConnectionState === 'failed') {
+          try {
+            pc.restartIce();
+          } catch {
+            // Ignore
+          }
+        }
       };
 
       pc.onconnectionstatechange = () => {
-        console.log(`[WebRTC] Connection state to ${remoteUserId}: ${pc.connectionState}`);
+        console.log(`[WebRTC] Peer connection state for ${remoteUserId}: ${pc.connectionState}`);
         if (pc.connectionState === 'failed') {
           try {
             pc.restartIce();
@@ -186,15 +458,15 @@ export function usePeerConnections({
 
       return pc;
     },
-    [roomId]
+    [roomId, getOrCreateMeta, negotiatePeer]
   );
 
   /**
    * Whenever localStream, camOn, or micOn changes, sync tracks across all active peer connections
    */
   useEffect(() => {
-    peerConnectionsRef.current.forEach((pc) => {
-      syncLocalTracksToPeer(pc);
+    peerConnectionsRef.current.forEach((pc, peerId) => {
+      syncLocalTracksToPeer(pc, peerId, true);
     });
   }, [localStream, camOn, micOn, syncLocalTracksToPeer]);
 
@@ -205,8 +477,11 @@ export function usePeerConnections({
   useEffect(() => {
     if (!inCall || !roomId || !currentUserId) {
       // Clean up all peer connections if user leaves call
-      peerConnectionsRef.current.forEach((pc) => pc.close());
-      peerConnectionsRef.current.clear();
+      for (const peerId of Array.from(peerConnectionsRef.current.keys())) {
+        closePeerConnection(peerId);
+      }
+      fallbackOfferTimersRef.current.forEach((t) => window.clearTimeout(t));
+      fallbackOfferTimersRef.current.clear();
       pendingIceCandidatesRef.current.clear();
       setRemoteStreams(new Map());
       return;
@@ -226,23 +501,63 @@ export function usePeerConnections({
       const peerUserId = data.fromUserId;
       if (!peerUserId || peerUserId === currentUserId) return;
 
-      console.log(`[WebRTC] Received video offer from ${peerUserId}`);
-      let pc = peerConnectionsRef.current.get(peerUserId);
-      if (!pc || pc.signalingState === 'closed') {
-        pc = createPeerConnection(peerUserId);
+      // Cancel fallback offer timer since we received the peer's offer
+      const pendingTimer = fallbackOfferTimersRef.current.get(peerUserId);
+      if (pendingTimer !== undefined) {
+        window.clearTimeout(pendingTimer);
+        fallbackOfferTimersRef.current.delete(peerUserId);
       }
 
+      const incomingUfrag = extractIceUfrag(data.sdp?.sdp);
+      let pc = peerConnectionsRef.current.get(peerUserId);
+      let meta = peerMetaRef.current.get(peerUserId);
+
+      // If the remote peer refreshed/recreated its RTCPeerConnection (new ICE ufrag), reset our stale pc
+      if (
+        pc &&
+        (pc.signalingState === 'closed' ||
+          pc.connectionState === 'failed' ||
+          pc.iceConnectionState === 'failed' ||
+          (incomingUfrag && meta?.remoteIceUfrag && meta.remoteIceUfrag !== incomingUfrag))
+      ) {
+        console.log(`[WebRTC] Recreating peer connection for ${peerUserId} (fresh remote session)`);
+        closePeerConnection(peerUserId);
+        pc = undefined;
+        meta = undefined;
+      }
+
+      if (!pc) {
+        pc = createPeerConnection(peerUserId, false);
+        meta = getOrCreateMeta(peerUserId);
+      }
+
+      if (data.fromSocketId) {
+        meta!.targetSocketId = data.fromSocketId;
+      }
+
+      const polite = currentUserId.localeCompare(peerUserId) < 0;
+      const offerCollision = meta!.makingOffer || pc.signalingState !== 'stable';
+      if (offerCollision && !polite) {
+        console.log(`[WebRTC] Ignoring colliding offer from ${peerUserId} (impolite peer)`);
+        return;
+      }
+
+      console.log(`[WebRTC] Handling video offer from ${peerUserId} (collision=${offerCollision}, polite=${polite})`);
+
       try {
+        if (offerCollision) {
+          await pc.setLocalDescription({ type: 'rollback' });
+        }
         await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        if (incomingUfrag) {
+          meta!.remoteIceUfrag = incomingUfrag;
+        }
 
         // Flush any buffered candidates for this peer
-        const buffered = pendingIceCandidatesRef.current.get(peerUserId) || [];
-        for (const candidate of buffered) {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
-        }
-        pendingIceCandidatesRef.current.delete(peerUserId);
+        await flushPendingIceCandidates(peerUserId, pc);
 
-        syncLocalTracksToPeer(pc);
+        // Attach local tracks onto the newly associated mid transceivers before answering
+        await syncLocalTracksToPeer(pc, peerUserId, false);
 
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
@@ -251,7 +566,7 @@ export function usePeerConnections({
           roomId,
           targetUserId: peerUserId,
           targetSocketId: data.fromSocketId,
-          sdp: answer,
+          sdp: pc.localDescription || answer,
           streamType: 'video',
         });
         console.log(`[WebRTC] Sent video answer to ${peerUserId}`);
@@ -274,19 +589,26 @@ export function usePeerConnections({
       const peerUserId = data.fromUserId;
       if (!peerUserId || peerUserId === currentUserId) return;
 
-      console.log(`[WebRTC] Received video answer from ${peerUserId}`);
       const pc = peerConnectionsRef.current.get(peerUserId);
       if (!pc || pc.signalingState === 'closed') return;
+      if (pc.signalingState !== 'have-local-offer') {
+        console.warn(`[WebRTC] Ignoring answer from ${peerUserId} in state ${pc.signalingState}`);
+        return;
+      }
 
+      const meta = getOrCreateMeta(peerUserId);
+      if (data.fromSocketId) {
+        meta.targetSocketId = data.fromSocketId;
+      }
+      const incomingUfrag = extractIceUfrag(data.sdp?.sdp);
+      if (incomingUfrag) {
+        meta.remoteIceUfrag = incomingUfrag;
+      }
+
+      console.log(`[WebRTC] Received video answer from ${peerUserId}`);
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-
-        // Flush buffered candidates
-        const buffered = pendingIceCandidatesRef.current.get(peerUserId) || [];
-        for (const candidate of buffered) {
-          await pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
-        }
-        pendingIceCandidatesRef.current.delete(peerUserId);
+        await flushPendingIceCandidates(peerUserId, pc);
       } catch (err) {
         console.warn(`[WebRTC] Failed to apply answer from ${peerUserId}:`, err);
       }
@@ -310,8 +632,8 @@ export function usePeerConnections({
       if (pc && pc.remoteDescription && pc.remoteDescription.type) {
         try {
           await pc.addIceCandidate(new RTCIceCandidate(data.candidate));
-        } catch {
-          // Ignore stale candidate
+        } catch (err) {
+          console.warn(`[WebRTC] Error adding ICE candidate from ${peerUserId}:`, err);
         }
       } else {
         // Buffer candidate until remote description is set
@@ -332,12 +654,10 @@ export function usePeerConnections({
 
     // Clean up connections for participants who left
     const inLiveRemoteIds = new Set(inLiveRemotePeers.map((p) => p.id));
-    for (const [peerId, pc] of peerConnectionsRef.current.entries()) {
+    for (const peerId of Array.from(peerConnectionsRef.current.keys())) {
       if (!inLiveRemoteIds.has(peerId)) {
         console.log(`[WebRTC] Closing peer connection for departed user ${peerId}`);
-        pc.close();
-        peerConnectionsRef.current.delete(peerId);
-        pendingIceCandidatesRef.current.delete(peerId);
+        closePeerConnection(peerId);
         setRemoteStreams((prev) => {
           const next = new Map(prev);
           next.delete(peerId);
@@ -347,30 +667,32 @@ export function usePeerConnections({
     }
 
     // Connect to each in-call remote peer using deterministic tie-breaker
-    inLiveRemotePeers.forEach(async (peer) => {
+    inLiveRemotePeers.forEach((peer) => {
       const peerId = peer.id;
-      let pc = peerConnectionsRef.current.get(peerId);
-      if (!pc || pc.signalingState === 'closed') {
-        pc = createPeerConnection(peerId);
+      const existingPc = peerConnectionsRef.current.get(peerId);
+      if (existingPc && existingPc.signalingState !== 'closed') {
+        return;
+      }
 
-        // Deterministic initiator tie-breaker:
-        // Lexicographically greater user ID initiates the offer.
-        const shouldInitiate = currentUserId ? currentUserId.localeCompare(peerId) > 0 : false;
-        if (shouldInitiate) {
-          try {
-            console.log(`[WebRTC] Initiating video offer to ${peerId}`);
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            socket.emit('webrtc:offer', {
-              roomId,
-              targetUserId: peerId,
-              sdp: offer,
-              streamType: 'video',
-            });
-          } catch (err) {
-            console.warn(`[WebRTC] Failed to create offer to ${peerId}:`, err);
+      // Deterministic initiator tie-breaker:
+      // Lexicographically greater user ID initiates the offer immediately.
+      const shouldInitiate = currentUserId.localeCompare(peerId) > 0;
+      if (shouldInitiate) {
+        const pc = createPeerConnection(peerId, true);
+        negotiatePeer(peerId, pc);
+      } else if (!fallbackOfferTimersRef.current.has(peerId)) {
+        // Polite peer waits briefly for the initiator's offer; if the initiator still had a stale
+        // session (e.g. fast page reload), politely initiate after 1.5s via Perfect Negotiation.
+        const timerId = window.setTimeout(() => {
+          fallbackOfferTimersRef.current.delete(peerId);
+          const currentPc = peerConnectionsRef.current.get(peerId);
+          if (!currentPc || currentPc.signalingState === 'closed') {
+            console.log(`[WebRTC] No offer received from ${peerId}; politely initiating fallback offer`);
+            const pc = createPeerConnection(peerId, true);
+            negotiatePeer(peerId, pc);
           }
-        }
+        }, 1500);
+        fallbackOfferTimersRef.current.set(peerId, timerId);
       }
     });
 
@@ -379,7 +701,18 @@ export function usePeerConnections({
       socket.off('webrtc:answer', onAnswer);
       socket.off('webrtc:ice-candidate', onIceCandidate);
     };
-  }, [inCall, roomId, currentUserId, participants, createPeerConnection, syncLocalTracksToPeer]);
+  }, [
+    inCall,
+    roomId,
+    currentUserId,
+    participants,
+    createPeerConnection,
+    closePeerConnection,
+    flushPendingIceCandidates,
+    getOrCreateMeta,
+    negotiatePeer,
+    syncLocalTracksToPeer,
+  ]);
 
   return {
     remoteStreams,

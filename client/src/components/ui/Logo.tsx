@@ -15,9 +15,9 @@ export const Logo: React.FC<LogoProps> = ({ size = 'md', showText = false, class
   };
 
   return (
-    <div className={`inline-flex items-center gap-3 ${className}`}>
+    <div className={`inline-flex items-center gap-2.5 sm:gap-3 shrink-0 ${className}`}>
       <div 
-        className={`relative ${sizeClasses[size]} overflow-hidden shadow-sm border border-slate-200 dark:border-white/10 bg-white dark:bg-white flex items-center justify-center transition-all hover:scale-105 duration-200`}
+        className={`relative ${sizeClasses[size]} shrink-0 overflow-hidden shadow-sm border border-slate-200 dark:border-white/10 bg-white dark:bg-white flex items-center justify-center transition-transform hover:scale-105 duration-200`}
       >
         <img 
           src="/logo.png" 
@@ -26,11 +26,11 @@ export const Logo: React.FC<LogoProps> = ({ size = 'md', showText = false, class
         />
       </div>
       {showText && (
-        <div className="flex flex-col text-left">
-          <span className="font-extrabold text-xl tracking-tight text-slate-900 dark:text-white leading-tight">
+        <div className="flex flex-col justify-center text-left leading-none">
+          <span className="font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 dark:text-white leading-none">
             Link<span className="text-indigo-600 dark:text-indigo-400">Up</span>
           </span>
-          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium tracking-wide">
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium tracking-wide leading-tight mt-0.5 whitespace-nowrap">
             Learn &bull; Meet &bull; Work &bull; Create
           </span>
         </div>

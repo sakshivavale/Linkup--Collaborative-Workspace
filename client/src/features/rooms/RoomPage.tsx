@@ -602,276 +602,293 @@ export const RoomPage: React.FC = () => {
       )}
 
       {/* ── Room Header ─────────────────────────────────────────────────────── */}
-      <header className="shrink-0 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm px-4 sm:px-6 py-3 flex items-center gap-3 z-10">
-        <Link
-          to="/"
-          id="room-back-to-dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 transition-colors shrink-0"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" />
-          Dashboard
-        </Link>
-
-        <span className="text-slate-300 dark:text-slate-700">/</span>
-
-        {/* Room name + status */}
-        <div className="flex items-center gap-2.5 flex-1 min-w-0">
-          <h1 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-            {room.name}
-          </h1>
-
-          {/* Edit button for host */}
-          {room.myRole === 'host' && (
-            <button
-              id="room-header-edit-btn"
-              data-testid="room-header-edit-btn"
-              type="button"
-              onClick={() => setIsEditModalOpen(true)}
-              className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-              title="Edit room settings"
-              aria-label="Edit room settings"
+      <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 z-10">
+        {/* Left group: breadcrumb, title, session status & controls */}
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <Link
+              to="/"
+              id="room-back-to-dashboard"
+              className="h-8 inline-flex items-center gap-1.5 px-1.5 -ml-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-indigo-600 hover:bg-slate-100/80 dark:text-slate-400 dark:hover:text-indigo-400 dark:hover:bg-slate-800/70 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              <Edit3 className="w-3.5 h-3.5" />
-            </button>
-          )}
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>Dashboard</span>
+            </Link>
 
-          {/* Session status badge */}
-          <div
-            id="room-header-status-badge"
-            data-testid="room-header-status-badge"
-            className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-colors ${
-              activeSession
-                ? 'bg-red-500/15 border border-red-500/30 text-red-500 dark:text-red-400'
-                : 'bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${activeSession ? 'bg-red-500 animate-pulse' : 'bg-slate-400'}`} />
-            {activeSession ? 'Live' : 'Idle'}
+            <span className="text-slate-300 dark:text-slate-700 select-none shrink-0">/</span>
+
+            <h1 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-[160px] sm:max-w-[240px]">
+              {room.name}
+            </h1>
+
+            {/* Edit button for host */}
+            {room.myRole === 'host' && (
+              <button
+                id="room-header-edit-btn"
+                data-testid="room-header-edit-btn"
+                type="button"
+                onClick={() => setIsEditModalOpen(true)}
+                className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
+                title="Edit room settings"
+                aria-label="Edit room settings"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* US-LIVE-01 & US-LIVE-05: Session timer in header stops and is replaced with "Session ended" */}
-          {activeSession ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Session status badge */}
             <div
-              id="room-header-session-timer"
-              data-testid="room-header-session-timer"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200/60 dark:border-red-500/20 text-red-600 dark:text-red-400 font-mono text-xs font-bold tracking-wider shrink-0 animate-fade-in"
-              title="Live session duration"
+              id="room-header-status-badge"
+              data-testid="room-header-status-badge"
+              className={`h-7 shrink-0 inline-flex items-center gap-1.5 px-2.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                activeSession
+                  ? 'bg-red-500/15 border border-red-500/30 text-red-600 dark:text-red-400'
+                  : 'bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+              }`}
             >
-              <Clock className="w-3.5 h-3.5 animate-pulse text-red-500" />
-              <span>{formatTimer(elapsedSeconds)}</span>
+              <span className={`w-1.5 h-1.5 rounded-full ${activeSession ? 'bg-red-500 animate-pulse' : 'bg-slate-400'}`} />
+              <span>{activeSession ? 'Live' : 'Idle'}</span>
             </div>
-          ) : sessionEnded ? (
-            <div
-              id="room-header-session-timer"
-              data-testid="room-header-session-timer"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 font-mono text-xs font-semibold shrink-0 animate-fade-in"
-              title="Session ended"
-            >
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              <span>Session ended</span>
-            </div>
-          ) : null}
 
-          {/* US-LIVE-01 Acceptance Criteria 1: Start Session button for host when no session is active */}
-          {room.myRole === 'host' && !activeSession && (
-            <button
-              id="room-header-start-session-btn"
-              data-testid="room-header-start-session-btn"
-              type="button"
-              onClick={handleStartSession}
-              disabled={isStartingSession || isReconnecting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-sm shadow-red-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
-              title={isReconnecting ? 'Reconnecting...' : 'Start live session'}
-              aria-label="Start live session"
-            >
-              {isStartingSession ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Starting…</span>
-                </>
-              ) : (
-                <>
-                  <Radio className="w-3.5 h-3.5 animate-pulse" />
-                  <span>Start Session</span>
-                </>
-              )}
-            </button>
-          )}
+            {/* US-LIVE-01 & US-LIVE-05: Session timer in header stops and is replaced with "Session ended" */}
+            {activeSession ? (
+              <div
+                id="room-header-session-timer"
+                data-testid="room-header-session-timer"
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200/70 dark:border-red-500/25 text-red-600 dark:text-red-400 font-mono text-xs font-bold tracking-wider shrink-0 animate-fade-in"
+                title="Live session duration"
+              >
+                <Clock className="w-3.5 h-3.5 animate-pulse text-red-500 shrink-0" />
+                <span>{formatTimer(elapsedSeconds)}</span>
+              </div>
+            ) : sessionEnded ? (
+              <div
+                id="room-header-session-timer"
+                data-testid="room-header-session-timer"
+                className="h-8 inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 font-mono text-xs font-semibold shrink-0 animate-fade-in"
+                title="Session ended"
+              >
+                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Session ended</span>
+              </div>
+            ) : null}
 
-          {/* US-LIVE-05 Acceptance Criteria 1: End Session button visible for host during active session */}
-          {room.myRole === 'host' && activeSession && (
-            <button
-              id="room-header-end-session-btn"
-              data-testid="room-header-end-session-btn"
-              type="button"
-              onClick={handleEndSession}
-              disabled={isEndingSession || isReconnecting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-rose-700 to-red-700 hover:from-rose-600 hover:to-red-600 shadow-sm shadow-red-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
-              title={isReconnecting ? 'Reconnecting...' : 'End live session'}
-              aria-label="End live session"
-            >
-              {isEndingSession ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Ending…</span>
-                </>
-              ) : (
-                <>
-                  <PhoneOff className="w-3.5 h-3.5 text-rose-200" />
-                  <span>End Session</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {/* US-LIVE-06 Acceptance Criteria 3: Host can re-join the call using the Join Live button */}
-          {activeSession && !isInCall && (
-            <button
-              id="room-header-join-live-btn"
-              data-testid="room-header-join-live-btn"
-              type="button"
-              disabled={isReconnecting}
-              onClick={() => {
-                isInCallRef.current = true;
-                setIsInCall(true);
-                setMainTab('live');
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-sm shadow-emerald-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer"
-              title={isReconnecting ? 'Reconnecting...' : 'Join live call'}
-              aria-label="Join Live"
-            >
-              <Radio className="w-3.5 h-3.5 animate-pulse" />
-              <span>Join Live</span>
-            </button>
-          )}
-
-          {/* US-ERR-02: Waiting indicator for student when live session has not started */}
-          {!activeSession && room.myRole !== 'host' && (
-            <div
-              id="room-header-waiting-session"
-              data-testid="room-header-waiting-session"
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 text-xs font-medium shrink-0 animate-fade-in"
-              title="Waiting for the teacher to start the session."
-            >
-              <Radio className="w-3.5 h-3.5 text-slate-400" />
-              <span>Waiting for teacher…</span>
-            </div>
-          )}
-
-          {sessionError && (
-            <span
-              id="room-header-session-error"
-              className="text-[11px] font-medium text-rose-500 bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 rounded-lg border border-rose-200/60 dark:border-rose-800/40 shrink-0"
-            >
-              {sessionError}
-            </span>
-          )}
-
-          <span className="hidden sm:inline text-xs text-slate-400 dark:text-slate-500 font-medium truncate">
-            Host: {room.hostName}
-          </span>
-        </div>
-
-        {/* US-ROOM-04: Host room join code with Copy & Regenerate options in Room Header */}
-        {room.myRole === 'host' && (currentJoinCode || room.joinCode) && (
-          <div
-            id="room-header-join-code-section"
-            data-testid="room-header-join-code-section"
-            className="hidden sm:flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 rounded-xl px-2.5 py-1 text-xs shrink-0"
-            title={`Room join code: ${currentJoinCode || room.joinCode}`}
-          >
-            <Key className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden md:inline">Code:</span>
-            <span
-              id="room-header-join-code-display"
-              data-testid="room-header-join-code-display"
-              className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider"
-            >
-              {currentJoinCode || room.joinCode}
-            </span>
-
-            {/* Copy button */}
-            <div className="relative flex items-center">
+            {/* US-LIVE-01 Acceptance Criteria 1: Start Session button for host when no session is active */}
+            {room.myRole === 'host' && !activeSession && (
               <button
-                id="room-header-copy-code-btn"
-                data-testid="room-header-copy-code-btn"
+                id="room-header-start-session-btn"
+                data-testid="room-header-start-session-btn"
+                type="button"
+                onClick={handleStartSession}
+                disabled={isStartingSession || isReconnecting}
+                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 shadow-sm shadow-red-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                title={isReconnecting ? 'Reconnecting...' : 'Start live session'}
+                aria-label="Start live session"
+              >
+                {isStartingSession ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Starting…</span>
+                  </>
+                ) : (
+                  <>
+                    <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" />
+                    <span>Start Session</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {/* US-LIVE-05 Acceptance Criteria 1: End Session button visible for host during active session */}
+            {room.myRole === 'host' && activeSession && (
+              <button
+                id="room-header-end-session-btn"
+                data-testid="room-header-end-session-btn"
+                type="button"
+                onClick={handleEndSession}
+                disabled={isEndingSession || isReconnecting}
+                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-rose-700 to-red-700 hover:from-rose-600 hover:to-red-600 shadow-sm shadow-red-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                title={isReconnecting ? 'Reconnecting...' : 'End live session'}
+                aria-label="End live session"
+              >
+                {isEndingSession ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                    <span>Ending…</span>
+                  </>
+                ) : (
+                  <>
+                    <PhoneOff className="w-3.5 h-3.5 text-rose-200 shrink-0" />
+                    <span>End Session</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {/* US-LIVE-06 Acceptance Criteria 3: Host can re-join the call using the Join Live button */}
+            {activeSession && !isInCall && (
+              <button
+                id="room-header-join-live-btn"
+                data-testid="room-header-join-live-btn"
                 type="button"
                 disabled={isReconnecting}
-                onClick={handleCopyJoinCode}
-                className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-0.5 rounded transition-colors active:scale-90 disabled:opacity-50"
-                title={copiedCode ? 'Copied!' : 'Copy join code'}
-                aria-label="Copy join code"
+                onClick={() => {
+                  isInCallRef.current = true;
+                  setIsInCall(true);
+                  setMainTab('live');
+                }}
+                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-sm shadow-emerald-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                title={isReconnecting ? 'Reconnecting...' : 'Join live call'}
+                aria-label="Join Live"
               >
-                {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" />
+                <span>Join Live</span>
               </button>
-              {copiedCode && (
-                <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-600 text-white whitespace-nowrap pointer-events-none shadow-md z-20">
-                  Copied!
-                </span>
-              )}
-            </div>
+            )}
 
-            {/* Regenerate Code button */}
-            <div className="relative flex items-center">
-              <button
-                id="room-header-regenerate-code-btn"
-                data-testid="room-header-regenerate-code-btn"
-                type="button"
-                onClick={handleRegenerateCode}
-                disabled={isRegenerating || isReconnecting}
-                className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 p-0.5 rounded transition-colors active:scale-90 disabled:opacity-50 ml-0.5"
-                title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
-                aria-label="Regenerate Code"
+            {/* US-ERR-02: Waiting indicator for student when live session has not started */}
+            {!activeSession && room.myRole !== 'host' && (
+              <div
+                id="room-header-waiting-session"
+                data-testid="room-header-waiting-session"
+                className="h-8 hidden sm:inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 text-xs font-medium shrink-0 animate-fade-in"
+                title="Waiting for the teacher to start the session."
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin text-indigo-500' : ''}`} />
-              </button>
-              {regenerated && (
-                <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-20">
-                  New Code!
-                </span>
-              )}
-            </div>
+                <Radio className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Waiting for teacher…</span>
+              </div>
+            )}
+
+            {sessionError && (
+              <span
+                id="room-header-session-error"
+                className="h-7 inline-flex items-center text-[11px] font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-2.5 rounded-lg border border-rose-200/70 dark:border-rose-800/50 shrink-0"
+              >
+                {sessionError}
+              </span>
+            )}
+
+            <span className="hidden sm:inline-flex items-center h-8 text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[160px]">
+              Host: {room.hostName}
+            </span>
           </div>
-        )}
+        </div>
 
-        {/* US-ATT-04/US-ATT-06: Host attendance and CSV export link */}
-        {room?.myRole === 'host' && (
-          <Link
-            to={`/rooms/${roomId}/attendance`}
-            id="room-attendance-link"
-            title="View Attendance & Export CSV"
-            className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        {/* Right utility group */}
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
+          {/* US-ROOM-04: Host room join code with Copy & Regenerate options in Room Header */}
+          {room.myRole === 'host' && (currentJoinCode || room.joinCode) && (
+            <div
+              id="room-header-join-code-section"
+              data-testid="room-header-join-code-section"
+              className="h-8 inline-flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/70 dark:border-indigo-500/25 rounded-xl px-2.5 text-xs shrink-0"
+              title={`Room join code: ${currentJoinCode || room.joinCode}`}
+            >
+              <Key className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-medium hidden md:inline">
+                Code:
+              </span>
+              <span
+                id="room-header-join-code-display"
+                data-testid="room-header-join-code-display"
+                className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-wider"
+              >
+                {currentJoinCode || room.joinCode}
+              </span>
+
+              {/* Copy button */}
+              <div className="relative flex items-center">
+                <button
+                  id="room-header-copy-code-btn"
+                  data-testid="room-header-copy-code-btn"
+                  type="button"
+                  disabled={isReconnecting}
+                  onClick={handleCopyJoinCode}
+                  className="w-6 h-6 inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-100/60 dark:hover:bg-indigo-500/20 rounded-md transition-colors active:scale-90 disabled:opacity-50 cursor-pointer"
+                  title={copiedCode ? 'Copied!' : 'Copy join code'}
+                  aria-label="Copy join code"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                </button>
+                {copiedCode && (
+                  <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-600 text-white whitespace-nowrap pointer-events-none shadow-md z-20">
+                    Copied!
+                  </span>
+                )}
+              </div>
+
+              {/* Regenerate Code button */}
+              <div className="relative flex items-center">
+                <button
+                  id="room-header-regenerate-code-btn"
+                  data-testid="room-header-regenerate-code-btn"
+                  type="button"
+                  onClick={handleRegenerateCode}
+                  disabled={isRegenerating || isReconnecting}
+                  className="w-6 h-6 inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-100/60 dark:hover:bg-indigo-500/20 rounded-md transition-colors active:scale-90 disabled:opacity-50 cursor-pointer"
+                  title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
+                  aria-label="Regenerate Code"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin text-indigo-500' : ''}`} />
+                </button>
+                {regenerated && (
+                  <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-20">
+                    New Code!
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* US-ATT-04/US-ATT-06: Host attendance and CSV export link */}
+          {room?.myRole === 'host' && (
+            <Link
+              to={`/rooms/${roomId}/attendance`}
+              id="room-attendance-link"
+              title="View Attendance & Export CSV"
+              aria-label="View Attendance & Export CSV"
+              className="h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            >
+              <ClipboardList className="w-4 h-4" />
+            </Link>
+          )}
+
+          {/* AI Teaching Assistant Quick Button */}
+          <button
+            id="room-ai-assistant-toggle-btn"
+            data-testid="room-ai-assistant-toggle-btn"
+            type="button"
+            onClick={toggleDrawer}
+            className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+              isAiDrawerOpen
+                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-500/20'
+                : 'border-transparent text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+            }`}
+            title={isAiDrawerOpen ? 'Close AI Assistant' : 'Ask AI Assistant'}
+            aria-label="Toggle AI Teaching Assistant"
           >
-            <ClipboardList className="w-4 h-4" />
-          </Link>
-        )}
+            <Sparkles className={`w-4 h-4 ${isAiDrawerOpen ? 'text-white' : 'text-indigo-500 dark:text-indigo-400'}`} />
+          </button>
 
-        {/* AI Teaching Assistant Quick Button */}
-        <button
-          id="room-ai-assistant-toggle-btn"
-          data-testid="room-ai-assistant-toggle-btn"
-          type="button"
-          onClick={toggleDrawer}
-          className={`shrink-0 p-1.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer ${
-            isAiDrawerOpen
-              ? 'bg-indigo-600 text-white shadow-xs shadow-indigo-500/20'
-              : 'text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-          }`}
-          title={isAiDrawerOpen ? 'Close AI Assistant' : 'Ask AI Assistant'}
-          aria-label="Toggle AI Teaching Assistant"
-        >
-          <Sparkles className="w-4 h-4 text-indigo-500 dark:text-indigo-400" />
-        </button>
-
-        {/* Sidebar toggle */}
-        <button
-          id="room-sidebar-toggle"
-          onClick={() => setSidebarOpen(v => !v)}
-          title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-          className="shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        >
-          <MessageSquare className="w-4 h-4" />
-        </button>
+          {/* Sidebar toggle */}
+          <button
+            id="room-sidebar-toggle"
+            type="button"
+            onClick={() => setSidebarOpen(v => !v)}
+            title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            aria-pressed={sidebarOpen}
+            className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+              sidebarOpen
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* US-LIVE-05 Acceptance Criteria 3: All participants see a "Session has ended" message */}
@@ -943,102 +960,107 @@ export const RoomPage: React.FC = () => {
         </aside>
       )}
 
-      {/* ── Main tab bar ────────────────────────────────────────────────────── */}
-      <nav
-        id="room-main-tabs"
-        className="shrink-0 flex items-center gap-1 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/70 bg-white/60 dark:bg-slate-950/60 backdrop-blur-sm"
-        aria-label="Room workspace tabs"
-      >
-        {MAIN_TABS.map(({ key, label, Icon }) => (
-          <button
-            key={key}
-            id={`room-tab-${key}`}
-            data-testid={`room-tab-${key}`}
-            onClick={() => {
-              setMainTab(key);
-              if (key === 'code') {
-                setPendingCodeRequests(0);
-              }
-            }}
-            className={`inline-flex items-center gap-2 px-4 py-3 text-xs font-semibold border-b-2 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-inset ${
-              mainTab === key
-                ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
-            }`}
-            aria-selected={mainTab === key}
-            role="tab"
+      {/* ── Body: main content column (tabs + workspace) + aligned sidebar ── */}
+      <div className="flex flex-1 overflow-hidden min-h-0">
+        {/* Main content column */}
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          {/* Sub-navigation tab bar */}
+          <nav
+            id="room-main-tabs"
+            className="h-11 shrink-0 flex items-center gap-6 px-4 sm:px-6 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm overflow-x-auto"
+            aria-label="Room workspace tabs"
           >
-            <Icon className="w-4 h-4" />
-            <span>{label}</span>
-            {key === 'code' && room?.myRole === 'host' && pendingCodeRequests > 0 && (
-              <span
-                id="room-tab-code-badge"
-                data-testid="room-tab-code-badge"
-                className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse"
+            {MAIN_TABS.map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                id={`room-tab-${key}`}
+                data-testid={`room-tab-${key}`}
+                onClick={() => {
+                  setMainTab(key);
+                  if (key === 'code') {
+                    setPendingCodeRequests(0);
+                  }
+                }}
+                className={`h-full inline-flex items-center gap-2 px-1 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset cursor-pointer ${
+                  mainTab === key
+                    ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+                aria-selected={mainTab === key}
+                role="tab"
               >
-                {pendingCodeRequests}
-              </span>
-            )}
-          </button>
-        ))}
-      </nav>
 
-      {/* ── Body: main content + sidebar ────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Main content area */}
-        <main
-          className="flex-1 overflow-y-auto p-4 sm:p-6"
-          id={`room-tab-panel-${mainTab}`}
-          role="tabpanel"
-        >
-          <ErrorBoundary fallbackTitle="An error occurred loading this workspace view">
-            <div className={mainTab === 'live' ? 'h-full' : 'hidden'}>
-              <LiveTab
-                roomId={roomId!}
-                sessionId={activeSession?.id ?? null}
-                inCall={isInCall}
-                onJoinCall={() => { isInCallRef.current = true; setIsInCall(true); }}
-                onLeaveCall={() => { isInCallRef.current = false; setIsInCall(false); }}
-                isHost={room.myRole === 'host'}
-                disabled={isReconnecting}
-                isReconnecting={isReconnecting}
-                onMediaPermissionError={setMediaPermissionDenied}
-              />
-            </div>
-            {mainTab === 'whiteboard' && (
-              <WhiteboardTab
-                roomId={roomId!}
-                canWhiteboard={room.myRole === 'host' || Boolean(currentMember?.permissions?.canWhiteboard ?? false)}
-                isHost={room.myRole === 'host'}
-                initialElements={boardElements}
-                onElementsChange={setBoardElements}
-                disabled={isReconnecting}
-              />
-            )}
-            {mainTab === 'code' && (
-              <CodeTab
-                roomId={roomId!}
-                canCode={room.myRole === 'host' || Boolean(currentMember?.permissions?.canCode ?? true)}
-                members={room.members || []}
-                initialCodeState={codeState}
-                onCodeStateChange={setCodeState}
-                isHost={room.myRole === 'host'}
-                disabled={isReconnecting}
-              />
-            )}
-          </ErrorBoundary>
-        </main>
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{label}</span>
+                {key === 'code' && room?.myRole === 'host' && pendingCodeRequests > 0 && (
+                  <span
+                    id="room-tab-code-badge"
+                    data-testid="room-tab-code-badge"
+                    className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse leading-none"
+                  >
+                    {pendingCodeRequests}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
+
+          {/* Main content area */}
+          <main
+            className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0"
+            id={`room-tab-panel-${mainTab}`}
+            role="tabpanel"
+          >
+            <ErrorBoundary fallbackTitle="An error occurred loading this workspace view">
+              <div className={mainTab === 'live' ? 'h-full' : 'hidden'}>
+                <LiveTab
+                  roomId={roomId!}
+                  sessionId={activeSession?.id ?? null}
+                  inCall={isInCall}
+                  onJoinCall={() => { isInCallRef.current = true; setIsInCall(true); }}
+                  onLeaveCall={() => { isInCallRef.current = false; setIsInCall(false); }}
+                  isHost={room.myRole === 'host'}
+                  disabled={isReconnecting}
+                  isReconnecting={isReconnecting}
+                  onMediaPermissionError={setMediaPermissionDenied}
+                />
+              </div>
+              {mainTab === 'whiteboard' && (
+                <WhiteboardTab
+                  roomId={roomId!}
+                  canWhiteboard={room.myRole === 'host' || Boolean(currentMember?.permissions?.canWhiteboard ?? false)}
+                  isHost={room.myRole === 'host'}
+                  initialElements={boardElements}
+                  onElementsChange={setBoardElements}
+                  disabled={isReconnecting}
+                />
+              )}
+              {mainTab === 'code' && (
+                <CodeTab
+                  roomId={roomId!}
+                  canCode={room.myRole === 'host' || Boolean(currentMember?.permissions?.canCode ?? true)}
+                  members={room.members || []}
+                  initialCodeState={codeState}
+                  onCodeStateChange={setCodeState}
+                  isHost={room.myRole === 'host'}
+                  disabled={isReconnecting}
+                />
+              )}
+            </ErrorBoundary>
+          </main>
+        </div>
+
 
         {/* Sidebar */}
         {sidebarOpen && (
           <aside
             id="room-sidebar"
-            className="w-72 shrink-0 border-l border-slate-200/80 dark:border-slate-800/70 bg-white/70 dark:bg-slate-950/70 backdrop-blur-sm flex flex-col overflow-hidden"
+            className="w-72 lg:w-80 shrink-0 border-l border-slate-200/80 dark:border-slate-800/80 bg-white/75 dark:bg-slate-950/75 backdrop-blur-sm flex flex-col overflow-hidden"
           >
-            {/* Sidebar tab bar */}
+            {/* Sidebar tab bar aligned seamlessly with room-main-tabs */}
             <nav
               id="room-sidebar-tabs"
-              className="shrink-0 flex border-b border-slate-200/70 dark:border-slate-800/70"
+              className="h-11 shrink-0 flex items-center border-b border-slate-200/80 dark:border-slate-800/80 bg-white/70 dark:bg-slate-950/70"
               aria-label="Room sidebar tabs"
             >
               {getSideTabs(room?.myRole === 'host').map(({ key, label, Icon }) => (
@@ -1047,22 +1069,22 @@ export const RoomPage: React.FC = () => {
                   id={`room-sidebar-tab-${key}`}
                   data-testid={`room-sidebar-tab-${key}`}
                   onClick={() => setSideTab(key)}
-                  className={`flex-1 inline-flex items-center justify-center gap-1.5 py-3 text-xs font-semibold border-b-2 transition-all focus:outline-none ${
+                  className={`flex-1 h-full inline-flex items-center justify-center gap-1.5 px-3 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset cursor-pointer ${
                     sideTab === key
-                      ? 'border-indigo-500 text-indigo-600 dark:text-indigo-400'
-                      : 'border-transparent text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                      ? 'border-indigo-600 dark:border-indigo-400 text-indigo-600 dark:text-indigo-400'
+                      : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                   aria-selected={sideTab === key}
                   role="tab"
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
                 </button>
               ))}
             </nav>
 
             {/* Sidebar panel content */}
-            <div className="flex-1 overflow-hidden">
+            <div className="flex-1 overflow-hidden min-h-0">
               {sideTab === 'chat' && <ChatPanel roomId={roomId!} disabled={isReconnecting} />}
               {sideTab === 'people' && (
                 <PeoplePanel 
