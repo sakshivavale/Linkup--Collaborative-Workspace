@@ -230,11 +230,17 @@ export function useRoom(roomId: string | undefined): UseRoomResult {
       });
     };
 
+    const onPresenceUpdate = (data: { roomId: string; presence: any[] }) => {
+      if (data.roomId !== roomId || !Array.isArray(data.presence)) return;
+      setRoom((prev) => (prev ? { ...prev, presence: data.presence } : prev));
+    };
+
     socket.on('perm:changed', onPermChanged);
     socket.on('screen:started', onScreenStarted);
     socket.on('screen:stopped', onScreenStopped);
     socket.on('member:joined', onMemberJoined);
     socket.on('member:removed', onMemberRemoved);
+    socket.on('presence:update', onPresenceUpdate);
 
     return () => {
       cancelled = true;
@@ -243,6 +249,7 @@ export function useRoom(roomId: string | undefined): UseRoomResult {
       socket.off('screen:stopped', onScreenStopped);
       socket.off('member:joined', onMemberJoined);
       socket.off('member:removed', onMemberRemoved);
+      socket.off('presence:update', onPresenceUpdate);
     };
   }, [roomId]);
 
