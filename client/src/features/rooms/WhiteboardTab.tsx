@@ -78,6 +78,9 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
       if (data.roomId !== roomId) return;
       if (user?.id && data.userId === user.id && data.permissions) {
         if (typeof data.permissions.canWhiteboard === 'boolean') {
+          console.log(
+            `[WhiteboardTab] Received perm:changed for self (${user.id}): canWhiteboard=${data.permissions.canWhiteboard}`
+          );
           setLiveCanWhiteboard(data.permissions.canWhiteboard);
         }
       }
@@ -86,6 +89,7 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
     const handlePermBulk = (data: { roomId: string; patch: Partial<any> }) => {
       if (data.roomId !== roomId) return;
       if (!isHost && data.patch && typeof data.patch.canWhiteboard === 'boolean') {
+        console.log(`[WhiteboardTab] Received perm:bulk: canWhiteboard=${data.patch.canWhiteboard}`);
         setLiveCanWhiteboard(data.patch.canWhiteboard);
       }
     };
@@ -104,11 +108,38 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
   const effectiveCanWhiteboard = isHost || liveCanWhiteboard;
   const isReadOnly = disabled || !effectiveCanWhiteboard;
 
-  // Keep track of versions of elements sent or received to prevent infinite broadcast loops
-  const sentVersionsRef = useRef<Map<string, number>>(new Map());
+  // Keep track of element { version, versionNonce } sent or received to prevent echo loops
+  const sentVersionsRef = useRef<Map<string, { version: number; versionNonce: number }>>(new Map());
   const pendingUpdatesRef = useRef<Map<string, any>>(new Map());
+  const pendingRemoteElementsRef = useRef<any[]>([]);
   const throttleTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isInitializedRef = useRef<boolean>(false);
+  const lastEmittedElementsRef = useRef<any[] | null>(null);
+  const isApplyingRemoteUpdateRef = useRef<boolean>(false);
+
+  const recordElementVersions = useCallback((elements: readonly any[]) => {
+    for (const el of elements) {
+      if (!el || !el.id) continue;
+      const version = typeof el.version === 'number' ? el.version : 0;
+      const versionNonce = typeof el.versionNonce === 'number' ? el.versionNonce : 0;
+      const prev = sentVersionsRef.current.get(el.id);
+      if (
+        !prev ||
+        version > prev.version ||
+        (version === prev.version && versionNonce < prev.versionNonce)
+      ) {
+        sentVersionsRef.current.set(el.id, { version, versionNonce });
+      }
+    }
+  }, []);
+
+  const reportElementsChange = useCallback(
+    (elements: any[]) => {
+      lastEmittedElementsRef.current = elements;
+      onElementsChange?.(elements);
+    },
+    [onElementsChange]
+  );
 
   // US-WB-04 AC-3 & US-ERR-08 AC-2: Immediately cancel scheduled flush timer and clear pending updates when revoked or disconnected
   useEffect(() => {
@@ -124,64 +155,76 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
   // Keep Excalidraw imperative API appState.viewModeEnabled in sync live when isReadOnly changes
   useEffect(() => {
     if (excalidrawAPI) {
+      console.log(`[WhiteboardTab] Syncing Excalidraw viewModeEnabled=${isReadOnly} (isHost=${isHost}, liveCanWhiteboard=${liveCanWhiteboard})`);
       excalidrawAPI.updateScene({
         appState: {
           viewModeEnabled: isReadOnly,
         },
       });
     }
-  }, [excalidrawAPI, isReadOnly]);
+  }, [excalidrawAPI, isReadOnly, isHost, liveCanWhiteboard]);
 
-  // Synchronize scene with initial elements (from room:join snapshot or re-join) (US-WB-03 AC-2)
+  // Synchronize scene with initial elements (from room:join snapshot or re-join) without feeding back our own onElementsChange emissions
   useEffect(() => {
-    if (!excalidrawAPI || !initialElements || initialElements.length === 0) return;
+    if (!excalidrawAPI) return;
+
+    if (pendingRemoteElementsRef.current.length > 0) {
+      const buffered = pendingRemoteElementsRef.current;
+      pendingRemoteElementsRef.current = [];
+      recordElementVersions(buffered);
+      const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
+      const appState = excalidrawAPI.getAppState();
+      const reconciled = reconcileElements(localElements as any, buffered as any, appState);
+      isApplyingRemoteUpdateRef.current = true;
+      excalidrawAPI.updateScene({ elements: reconciled });
+      isApplyingRemoteUpdateRef.current = false;
+      isInitializedRef.current = true;
+      reportElementsChange(reconciled);
+    }
+
+    if (!initialElements || initialElements.length === 0) return;
+    if (initialElements === lastEmittedElementsRef.current) return;
 
     if (!isInitializedRef.current) {
-      for (const el of initialElements) {
-        if (el?.id && typeof el.version === 'number') {
-          sentVersionsRef.current.set(el.id, el.version);
-        }
-      }
+      recordElementVersions(initialElements);
+      isApplyingRemoteUpdateRef.current = true;
       excalidrawAPI.updateScene({ elements: initialElements });
+      isApplyingRemoteUpdateRef.current = false;
       isInitializedRef.current = true;
     } else {
       // Re-joining or reconnected snapshot: reconcile with existing local elements
       const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
       const appState = excalidrawAPI.getAppState();
       const reconciled = reconcileElements(localElements as any, initialElements as any, appState);
-      for (const el of reconciled) {
-        if (el?.id && typeof el.version === 'number') {
-          const currentSeen = sentVersionsRef.current.get(el.id) ?? -1;
-          if (el.version > currentSeen) {
-            sentVersionsRef.current.set(el.id, el.version);
-          }
-        }
-      }
+      recordElementVersions(reconciled);
+      isApplyingRemoteUpdateRef.current = true;
       excalidrawAPI.updateScene({ elements: reconciled });
-      onElementsChange?.(reconciled);
+      isApplyingRemoteUpdateRef.current = false;
+      reportElementsChange(reconciled);
     }
-  }, [excalidrawAPI, initialElements, onElementsChange]);
+  }, [excalidrawAPI, initialElements, recordElementVersions, reportElementsChange]);
 
   // Fallback REST fetch if initialElements is empty on mount (US-WB-03)
   useEffect(() => {
-    if ((!initialElements || initialElements.length === 0) && roomId && !isInitializedRef.current) {
+    if ((!initialElements || initialElements.length === 0) && roomId && !isInitializedRef.current && excalidrawAPI) {
       api
         .get<{ elements: any[] }>(`/api/rooms/${roomId}/whiteboard`)
         .then((saved) => {
           if (saved?.elements && Array.isArray(saved.elements) && saved.elements.length > 0 && excalidrawAPI) {
-            for (const el of saved.elements) {
-              if (el?.id && typeof el.version === 'number') {
-                sentVersionsRef.current.set(el.id, el.version);
-              }
-            }
-            excalidrawAPI.updateScene({ elements: saved.elements });
-            onElementsChange?.(saved.elements);
+            recordElementVersions(saved.elements);
+            const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
+            const appState = excalidrawAPI.getAppState();
+            const reconciled = reconcileElements(localElements as any, saved.elements as any, appState);
+            isApplyingRemoteUpdateRef.current = true;
+            excalidrawAPI.updateScene({ elements: reconciled });
+            isApplyingRemoteUpdateRef.current = false;
+            reportElementsChange(reconciled);
             isInitializedRef.current = true;
           }
         })
         .catch(() => {});
     }
-  }, [roomId, initialElements, excalidrawAPI, onElementsChange]);
+  }, [roomId, initialElements, excalidrawAPI, recordElementVersions, reportElementsChange]);
 
   // Broadcast throttled pending changes to room members
   const flushUpdates = useCallback(() => {
@@ -190,15 +233,26 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
     pendingUpdatesRef.current.clear();
 
     for (const el of elementsToSend) {
-      if (el?.id && typeof el.version === 'number') {
-        sentVersionsRef.current.set(el.id, el.version);
-      }
+      if (!el || !el.id) continue;
+      sentVersionsRef.current.set(el.id, {
+        version: typeof el.version === 'number' ? el.version : 0,
+        versionNonce: typeof el.versionNonce === 'number' ? el.versionNonce : 0,
+      });
     }
 
-    socket.emit('wb:update', {
-      roomId,
-      elements: elementsToSend,
-    });
+    console.log(`[WhiteboardTab] Emitting wb:update (${elementsToSend.length} element(s)) in room ${roomId}`);
+    socket.emit(
+      'wb:update',
+      {
+        roomId,
+        elements: elementsToSend,
+      },
+      (ack: any) => {
+        if (ack && ack.ok === false) {
+          console.warn('[WhiteboardTab] Server rejected wb:update:', ack.error);
+        }
+      }
+    );
   }, [roomId, isReadOnly, disabled]);
 
   // Schedule throttled broadcast at 100 ms (US-WB-02 AC-2)
@@ -226,14 +280,20 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
   // Handle local drawing / modifications
   const handleChange = useCallback(
     (elements: readonly any[]) => {
-      // In view-only mode (can_whiteboard = false && !isHost), ignore changes
-      if (isReadOnly) return;
+      // Ignore programmatic scene updates and view-only mode changes
+      if (isApplyingRemoteUpdateRef.current || isReadOnly) return;
 
       const changed: any[] = [];
       for (const el of elements) {
         if (!el || !el.id) continue;
-        const lastVersion = sentVersionsRef.current.get(el.id);
-        if (lastVersion === undefined || el.version > lastVersion) {
+        const version = typeof el.version === 'number' ? el.version : 0;
+        const versionNonce = typeof el.versionNonce === 'number' ? el.versionNonce : 0;
+        const last = sentVersionsRef.current.get(el.id);
+        if (
+          !last ||
+          version > last.version ||
+          (version === last.version && versionNonce !== last.versionNonce)
+        ) {
           changed.push(el);
           pendingUpdatesRef.current.set(el.id, el);
         }
@@ -241,10 +301,10 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
 
       if (changed.length > 0) {
         scheduleFlush();
-        onElementsChange?.(Array.from(elements));
+        reportElementsChange(Array.from(elements));
       }
     },
-    [isReadOnly, scheduleFlush, onElementsChange]
+    [isReadOnly, scheduleFlush, reportElementsChange]
   );
 
   // Listen to remote whiteboard updates from room members and errors
@@ -253,39 +313,36 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
       if (data.roomId !== roomId || !Array.isArray(data.elements)) return;
       if (data.by && user?.id && data.by === user.id) return; // avoid echo
 
+      console.log(`[WhiteboardTab] Received wb:update (${data.elements.length} element(s)) from ${data.by || 'peer'}`);
+
       // Mark incoming versions as seen BEFORE updating scene so onChange won't re-broadcast
-      for (const el of data.elements) {
-        if (el?.id && typeof el.version === 'number') {
-          const currentSeen = sentVersionsRef.current.get(el.id) ?? -1;
-          if (el.version > currentSeen) {
-            sentVersionsRef.current.set(el.id, el.version);
-          }
-        }
-      }
+      recordElementVersions(data.elements);
 
       if (excalidrawAPI) {
         const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
         const appState = excalidrawAPI.getAppState();
         const reconciled = reconcileElements(localElements as any, data.elements as any, appState);
+        isApplyingRemoteUpdateRef.current = true;
         excalidrawAPI.updateScene({ elements: reconciled });
-        onElementsChange?.(reconciled);
+        isApplyingRemoteUpdateRef.current = false;
+        reportElementsChange(reconciled);
+      } else {
+        pendingRemoteElementsRef.current = [...pendingRemoteElementsRef.current, ...data.elements];
       }
     };
 
     const handleRoomJoined = (data: any) => {
       const snapElements = data?.snapshot?.board?.elements || data?.board?.elements;
       if (Array.isArray(snapElements) && snapElements.length > 0) {
-        for (const el of snapElements) {
-          if (el?.id && typeof el.version === 'number') {
-            sentVersionsRef.current.set(el.id, el.version);
-          }
-        }
+        recordElementVersions(snapElements);
         if (excalidrawAPI) {
           const localElements = excalidrawAPI.getSceneElementsIncludingDeleted();
           const appState = excalidrawAPI.getAppState();
           const reconciled = reconcileElements(localElements as any, snapElements as any, appState);
+          isApplyingRemoteUpdateRef.current = true;
           excalidrawAPI.updateScene({ elements: reconciled });
-          onElementsChange?.(reconciled);
+          isApplyingRemoteUpdateRef.current = false;
+          reportElementsChange(reconciled);
         }
       }
     };
@@ -294,8 +351,7 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
       if (err?.code === 'FORBIDDEN') {
         console.warn('[WhiteboardTab] Server rejected action:', err.message);
         setForbiddenError(err.message || 'Whiteboard edit permission required. Ask the room host for access.');
-        const timer = setTimeout(() => setForbiddenError(null), 4000);
-        return () => clearTimeout(timer);
+        setTimeout(() => setForbiddenError(null), 4000);
       }
     };
 
@@ -305,19 +361,22 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
 
       sentVersionsRef.current.clear();
       pendingUpdatesRef.current.clear();
+      pendingRemoteElementsRef.current = [];
       if (throttleTimerRef.current) {
         clearTimeout(throttleTimerRef.current);
         throttleTimerRef.current = null;
       }
 
       if (excalidrawAPI) {
+        isApplyingRemoteUpdateRef.current = true;
         if (typeof (excalidrawAPI as any).resetScene === 'function') {
           (excalidrawAPI as any).resetScene();
         }
         excalidrawAPI.updateScene({ elements: [] });
+        isApplyingRemoteUpdateRef.current = false;
       }
 
-      onElementsChange?.([]);
+      reportElementsChange([]);
     };
 
     socket.on('wb:update', handleWbUpdate);
@@ -331,7 +390,7 @@ export const WhiteboardTab: React.FC<WhiteboardTabProps> = ({
       socket.off('room:joined', handleRoomJoined);
       socket.off('error', handleSocketError);
     };
-  }, [roomId, user?.id, excalidrawAPI, onElementsChange]);
+  }, [roomId, user?.id, excalidrawAPI, recordElementVersions, reportElementsChange]);
 
   // US-WB-05 AC-3: Host confirms clearing board, sends wb:clear to server
   const handleConfirmClearBoard = useCallback(() => {

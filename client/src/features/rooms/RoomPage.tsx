@@ -464,6 +464,12 @@ export const RoomPage: React.FC = () => {
       }
     };
 
+    const handleWhiteboardCleared = (data: { roomId?: string }) => {
+      if (!data?.roomId || data.roomId === roomId) {
+        setBoardElements([]);
+      }
+    };
+
     // US-ERR-05 Acceptance Criteria 1: Upon receiving room:kicked, the UI redirects to / with a toast: "You were removed from this room."
     const handleRoomKicked = (data?: { roomId?: string }) => {
       if (!data?.roomId || data.roomId === roomId) {
@@ -481,6 +487,7 @@ export const RoomPage: React.FC = () => {
     socket.on('code:pen', handleCodePen);
     socket.on('code:pen-requested', handlePenRequested);
     socket.on('wb:update', handleWhiteboardUpdate);
+    socket.on('wb:cleared', handleWhiteboardCleared);
 
     return () => {
       socket.off('room:join-code-updated', handleJoinCodeUpdated);
@@ -493,6 +500,7 @@ export const RoomPage: React.FC = () => {
       socket.off('code:pen', handleCodePen);
       socket.off('code:pen-requested', handlePenRequested);
       socket.off('wb:update', handleWhiteboardUpdate);
+      socket.off('wb:cleared', handleWhiteboardCleared);
     };
   }, [roomId, room, navigate]);
 
@@ -1000,7 +1008,7 @@ export const RoomPage: React.FC = () => {
             {mainTab === 'whiteboard' && (
               <WhiteboardTab
                 roomId={roomId!}
-                canWhiteboard={user?.role?.toLowerCase() !== 'student' && (room.myRole === 'host' || Boolean(currentMember?.permissions?.canWhiteboard ?? false))}
+                canWhiteboard={room.myRole === 'host' || Boolean(currentMember?.permissions?.canWhiteboard ?? false)}
                 isHost={room.myRole === 'host'}
                 initialElements={boardElements}
                 onElementsChange={setBoardElements}

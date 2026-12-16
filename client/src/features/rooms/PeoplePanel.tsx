@@ -324,8 +324,11 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({
   const handleTogglePermission = async (member: PanelMember, permKey: PermissionKey) => {
     if (!member.userId || member.memberRole === 'host' || room.myRole !== 'host') return;
     const currentMemberRecord = room.members?.find((m) => m.userId === member.userId);
-    const currentVal = Boolean(currentMemberRecord?.permissions?.[permKey] ?? (permKey !== 'canScreen'));
+    const defaultFallback = permKey !== 'canScreen' && permKey !== 'canWhiteboard';
+    const currentVal = Boolean(currentMemberRecord?.permissions?.[permKey] ?? defaultFallback);
     const nextVal = !currentVal;
+
+    console.log(`[PeoplePanel] Toggling ${permKey} for ${member.name} (${member.userId}): ${currentVal} -> ${nextVal}`);
 
     // Optimistic update
     if (currentMemberRecord) {
@@ -334,7 +337,7 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({
           canMic: true,
           canCamera: true,
           canScreen: false,
-          canWhiteboard: true,
+          canWhiteboard: false,
           canCode: true,
           [permKey]: nextVal,
         };
@@ -638,7 +641,7 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({
 
                   <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                     {/* Role badge (Teacher / Student) */}
-                    {member.role === 'teacher' ? (
+                    {(member.role || '').toLowerCase() === 'teacher' ? (
                       <span
                         id={`member-role-${memberId}`}
                         data-testid={`member-role-${memberId}`}
@@ -753,9 +756,10 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({
                   <div className="flex items-center gap-1 w-full justify-between">
                     {PERMISSION_CONFIG.map(({ key, label, idKey, Icon }) => {
                       // Host's own row shows all toggles permanently enabled and locked (AC-2)
+                      const defaultFallback = key !== 'canScreen' && key !== 'canWhiteboard';
                       const isEnabled = isHostMember
                         ? true
-                        : Boolean(memberRecord?.permissions?.[key] ?? (key !== 'canScreen'));
+                        : Boolean(memberRecord?.permissions?.[key] ?? defaultFallback);
                       const isLocked = isHostMember;
 
                       return (
