@@ -299,9 +299,9 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({ roomId, disabled = false }
   };
 
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-slate-900 border-l border-slate-200/70 dark:border-slate-800/70">
+    <div className="flex flex-col h-full bg-white dark:bg-slate-900">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200/70 dark:border-slate-800/70 shrink-0">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800/70 shrink-0">
         <div className="flex items-center gap-2">
           <MessageSquare className="w-4 h-4 text-indigo-500" />
           <span className="text-xs font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wide">

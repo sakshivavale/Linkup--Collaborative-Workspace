@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { ThemeToggle } from '../../components/ui/ThemeToggle';
-import { Logo } from '../../components/ui/Logo';
+import { Header } from '../../components/layout/Header';
 import {
   ShieldAlert,
   Clock,
@@ -11,7 +10,6 @@ import {
   Mail,
   CheckCircle2,
   AlertCircle,
-  LogOut,
 } from 'lucide-react';
 
 /**
@@ -20,7 +18,7 @@ import {
  */
 export const PendingApprovalPage: React.FC = () => {
   const navigate = useNavigate();
-  const { fullName, checkStatus, logout } = useAuth();
+  const { fullName, checkStatus } = useAuth();
 
   const [isChecking, setIsChecking] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -66,37 +64,13 @@ export const PendingApprovalPage: React.FC = () => {
     navigate('/');
   };
 
-  const handleSignOut = async () => {
-    try {
-      await logout();
-      navigate('/login', { replace: true });
-    } catch (err) {
-      console.error('[PendingApproval] Logout failed:', err);
-    }
-  };
-
   return (
     <div className="min-h-screen ambient-bg flex flex-col justify-between selection:bg-indigo-500 selection:text-white transition-colors duration-300">
-      {/* Top Navbar */}
-      <header className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-2 group focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-lg">
-          <Logo size="md" showText={true} />
-        </Link>
-        <div className="flex items-center gap-3">
-          <ThemeToggle />
-          <button
-            id="pending-logout-btn"
-            data-testid="pending-logout-btn"
-            type="button"
-            onClick={handleSignOut}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all"
-            title="Sign out of current account"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
-          </button>
-        </div>
-      </header>
+      {/* Shared Top Navbar */}
+      <Header
+        logoutButtonId="pending-logout-btn"
+        logoutButtonTestId="pending-logout-btn"
+      />
 
       {/* Main Content Card */}
       <main className="flex-1 flex items-center justify-center p-4 sm:p-6 lg:p-8">

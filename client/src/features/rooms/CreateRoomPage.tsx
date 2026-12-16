@@ -142,7 +142,7 @@ export const CreateRoomPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen ambient-bg flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300">
+    <div className="flex-1 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 transition-colors duration-300">
       <div className="max-w-xl w-full mx-auto space-y-8">
         <div>
           <Link
