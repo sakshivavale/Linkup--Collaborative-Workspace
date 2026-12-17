@@ -61,6 +61,21 @@ export interface UseMediaDevicesOptions {
   onDeviceSwitched?: (kind: MediaDeviceKind, deviceId: string, label: string) => void;
 }
 
+const isSyntheticDeviceId = (deviceId?: string | null): boolean =>
+  !deviceId ||
+  deviceId === 'default' ||
+  deviceId.startsWith('audioinput-') ||
+  deviceId.startsWith('videoinput-') ||
+  deviceId.startsWith('audiooutput-');
+
+const readStoredDeviceId = (key: string): string => {
+  const stored = localStorage.getItem(key);
+  if (!stored || isSyntheticDeviceId(stored)) {
+    return 'default';
+  }
+  return stored;
+};
+
 export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
   const { onDeviceSwitched } = options;
 
@@ -69,13 +84,13 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
   const [audioOutputs, setAudioOutputs] = useState<DeviceInfo[]>([]);
 
   const [selectedAudioInput, setSelectedAudioInput] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.AUDIO_INPUT) || 'default';
+    return readStoredDeviceId(STORAGE_KEYS.AUDIO_INPUT);
   });
   const [selectedVideoInput, setSelectedVideoInput] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.VIDEO_INPUT) || 'default';
+    return readStoredDeviceId(STORAGE_KEYS.VIDEO_INPUT);
   });
   const [selectedAudioOutput, setSelectedAudioOutput] = useState<string>(() => {
-    return localStorage.getItem(STORAGE_KEYS.AUDIO_OUTPUT) || 'default';
+    return readStoredDeviceId(STORAGE_KEYS.AUDIO_OUTPUT);
   });
 
   const selectedAudioInputRef = useRef(selectedAudioInput);
@@ -183,19 +198,22 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
       setVideoInputs(vIn);
       setAudioOutputs(aOut);
 
-      // Validate selected devices still exist in list
+      // Validate selected devices still exist in list, without persisting synthetic pre-permission IDs
       if (!aIn.some((d) => d.deviceId === selectedAudioInputRef.current)) {
-        const nextId = aIn[0]?.deviceId || 'default';
+        const candidate = aIn[0]?.deviceId;
+        const nextId = candidate && !isSyntheticDeviceId(candidate) ? candidate : 'default';
         setSelectedAudioInput(nextId);
         localStorage.setItem(STORAGE_KEYS.AUDIO_INPUT, nextId);
       }
       if (!vIn.some((d) => d.deviceId === selectedVideoInputRef.current)) {
-        const nextId = vIn[0]?.deviceId || 'default';
+        const candidate = vIn[0]?.deviceId;
+        const nextId = candidate && !isSyntheticDeviceId(candidate) ? candidate : 'default';
         setSelectedVideoInput(nextId);
         localStorage.setItem(STORAGE_KEYS.VIDEO_INPUT, nextId);
       }
       if (!aOut.some((d) => d.deviceId === selectedAudioOutputRef.current)) {
-        const nextId = aOut[0]?.deviceId || 'default';
+        const candidate = aOut[0]?.deviceId;
+        const nextId = candidate && !isSyntheticDeviceId(candidate) ? candidate : 'default';
         setSelectedAudioOutput(nextId);
         localStorage.setItem(STORAGE_KEYS.AUDIO_OUTPUT, nextId);
       }
@@ -338,16 +356,29 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
       setDeviceError(null);
 
       try {
-        setSelectedAudioInput(deviceId);
-        localStorage.setItem(STORAGE_KEYS.AUDIO_INPUT, deviceId);
+        const normalizedId = isSyntheticDeviceId(deviceId) ? 'default' : deviceId;
+        setSelectedAudioInput(normalizedId);
+        localStorage.setItem(STORAGE_KEYS.AUDIO_INPUT, normalizedId);
 
         // If local stream has active audio, replace track seamlessly
         if (localStream && typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
           try {
-            const constraints: MediaStreamConstraints = {
-              audio: deviceId !== 'default' ? { deviceId: { exact: deviceId } } : true,
-            };
-            const newStream = await navigator.mediaDevices.getUserMedia(constraints);
+            let newStream: MediaStream;
+            const exactDeviceId = !isSyntheticDeviceId(deviceId) ? deviceId : null;
+            try {
+              newStream = await navigator.mediaDevices.getUserMedia(
+                exactDeviceId ? { audio: { deviceId: { exact: exactDeviceId } } } : { audio: true }
+              );
+            } catch (devErr: any) {
+              if (exactDeviceId && !isPermissionDeniedError(devErr)) {
+                console.warn('[useMediaDevices] Exact mic device constraint failed, falling back to default mic:', devErr);
+                newStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                setSelectedAudioInput('default');
+                localStorage.setItem(STORAGE_KEYS.AUDIO_INPUT, 'default');
+              } else {
+                throw devErr;
+              }
+            }
             const newAudioTrack = newStream.getAudioTracks()[0];
 
             if (newAudioTrack) {
@@ -475,8 +506,16 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
       setSelectedAudioOutput(deviceId);
       localStorage.setItem(STORAGE_KEYS.AUDIO_OUTPUT, deviceId);
 
-      // setSinkId if supported by browser
-      for (const el of targetMediaElements) {
+      // setSinkId if supported by browser (apply to explicit elements and all mounted remote audio elements)
+      const elementsToUpdate: HTMLMediaElement[] = [...targetMediaElements];
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('audio').forEach((el) => {
+          if (!elementsToUpdate.includes(el)) {
+            elementsToUpdate.push(el);
+          }
+        });
+      }
+      for (const el of elementsToUpdate) {
         if (typeof (el as any).setSinkId === 'function') {
           try {
             await (el as any).setSinkId(deviceId);
@@ -484,6 +523,9 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
             console.warn('[useMediaDevices] setSinkId error:', err);
           }
         }
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('linkup:audio-output-changed', { detail: { deviceId } }));
       }
 
       const deviceObj = audioOutputs.find((d) => d.deviceId === deviceId);
