@@ -8,6 +8,7 @@ import { AskAIButton } from '../ai/AskAIButton';
 export const AppLayout: React.FC = () => {
   const location = useLocation();
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const isRoomWorkspace = /^\/rooms\/[^/]+\/?$/.test(location.pathname);
 
   useEffect(() => {
     // 1. Check navigation flash state (e.g. from AdminRouteGuard redirect)
@@ -76,8 +77,8 @@ export const AppLayout: React.FC = () => {
         </div>
       )}
 
-      {/* Globally Accessible Floating "Ask AI" Button (FEAT-AI-FAB) */}
-      <AskAIButton />
+      {/* Globally Accessible Floating "Ask AI" Button outside room workspace (Room header already provides AI toggle) */}
+      {!isRoomWorkspace && <AskAIButton />}
 
       {/* Collapsible Slide-over AI Teaching Assistant Drawer (FEAT-AI-01) */}
       <AiDrawer />

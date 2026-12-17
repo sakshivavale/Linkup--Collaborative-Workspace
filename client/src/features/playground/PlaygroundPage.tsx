@@ -222,7 +222,7 @@ export const PlaygroundPage: React.FC = () => {
               data-testid="playground-language-select"
               value={language}
               onChange={(e) => handleLanguageChange(e.target.value as Language)}
-              className="appearance-none pl-3 pr-8 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-sm cursor-pointer transition-all"
+              className="h-9 appearance-none pl-3 pr-8 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 shadow-sm cursor-pointer transition-all"
             >
               {PLAYGROUND_LANGUAGES.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -240,7 +240,7 @@ export const PlaygroundPage: React.FC = () => {
             type="button"
             onClick={handleResetSnippet}
             title="Reset to starter snippet"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Reset</span>
@@ -253,7 +253,7 @@ export const PlaygroundPage: React.FC = () => {
             type="button"
             onClick={handleRun}
             disabled={running}
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-indigo-600/20 focus:outline-none focus:ring-2 focus:ring-indigo-500 active:scale-95 cursor-pointer"
+            className="h-9 inline-flex items-center gap-2 px-4 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-indigo-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 active:scale-95 cursor-pointer"
           >
             {running ? (
               <Loader2 className="w-4 h-4 animate-spin" />

@@ -2,13 +2,10 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { socket } from '../../lib/socket';
 import { api } from '../../lib/api';
-import { useAuth } from '../../context/AuthContext';
-import { ThemeToggle } from '../../components/ui/ThemeToggle';
-import { Logo } from '../../components/ui/Logo';
+import { Header } from '../../components/layout/Header';
 import {
   CheckCircle2,
   XCircle,
-  LogOut,
   Radio,
   Loader2,
   Users,
@@ -47,7 +44,6 @@ interface NotificationState {
 }
 
 export const AdminDashboardPage: React.FC = () => {
-  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -242,11 +238,6 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
-
   const filteredTeachers = teachers.filter((t) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
@@ -259,35 +250,22 @@ export const AdminDashboardPage: React.FC = () => {
 
   return (
     <div className="min-h-screen w-full ambient-bg flex flex-col transition-colors duration-300">
-      {/* Minimal Header */}
-      <header className="w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-[#090d16]/80 backdrop-blur-md sticky top-0 z-20">
-        <div className="w-full max-w-none px-3 sm:px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Logo size="sm" showText={true} />
-            <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              <Radio className="w-3 h-3 animate-pulse text-emerald-500" />
-              <span>Real-Time Sync</span>
-            </div>
+      {/* Shared Top Navbar */}
+      <Header
+        brandAsLink={false}
+        brandAccessory={
+          <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+            <Radio className="w-3 h-3 animate-pulse text-emerald-500 shrink-0" />
+            <span>Real-Time Sync</span>
           </div>
-
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-red-600 dark:text-slate-300 dark:hover:text-red-400 transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign out</span>
-            </button>
-          </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* Main Content */}
-      <main className="flex-1 w-full max-w-none px-3 sm:px-4 py-6 sm:py-8">
+      <main className="flex-1 w-full max-w-none px-4 sm:px-6 py-6 sm:py-8">
         {/* Navigation Tabs (AC 3.2.1) */}
-        <div className="w-full flex items-center justify-between flex-wrap gap-4 mb-6 border-b border-slate-200/80 dark:border-slate-800/80 pb-3">
-          <div className="flex items-center gap-2">
+        <div className="w-full flex items-center justify-between flex-wrap gap-3 mb-6 border-b border-slate-200/80 dark:border-slate-800/80 pb-3">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               id="overview-tab-btn"
               data-testid="overview-tab"
@@ -295,13 +273,13 @@ export const AdminDashboardPage: React.FC = () => {
                 setActiveTab('overview');
                 navigate('/admin');
               }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'overview'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
               }`}
             >
-              <LayoutDashboard className="w-4 h-4" />
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
               <span>Platform Overview</span>
             </button>
 
@@ -312,13 +290,13 @@ export const AdminDashboardPage: React.FC = () => {
                 setActiveTab('users');
                 navigate('/admin/users');
               }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'users'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
               }`}
             >
-              <Users className="w-4 h-4" />
+              <Users className="w-4 h-4 shrink-0" />
               <span>User Directory</span>
             </button>
 
@@ -329,18 +307,18 @@ export const AdminDashboardPage: React.FC = () => {
                 setActiveTab('approvals');
                 navigate('/admin/approvals');
               }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+              className={`h-9 inline-flex items-center gap-2 px-3.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'approvals'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
               }`}
             >
-              <UserCheck className="w-4 h-4" />
+              <UserCheck className="w-4 h-4 shrink-0" />
               <span>Teacher Approvals</span>
               {teachers.length > 0 && (
                 <span
                   id="tab-pending-badge"
-                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
                     activeTab === 'approvals'
                       ? 'bg-white/20 text-white'
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
@@ -352,14 +330,14 @@ export const AdminDashboardPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             <button
               id="add-teacher-btn"
               data-testid="add-teacher-btn"
               onClick={() => setIsAddTeacherOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95"
+              className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-all active:scale-95 cursor-pointer"
             >
-              <UserPlus className="w-3.5 h-3.5" />
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
               <span>+ Add Teacher</span>
             </button>
 
@@ -371,9 +349,9 @@ export const AdminDashboardPage: React.FC = () => {
                 fetchPendingTeachers();
               }}
               disabled={analyticsLoading || teachersLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-sm transition-all disabled:opacity-50"
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/60 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${analyticsLoading || teachersLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${analyticsLoading || teachersLoading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
             </button>
           </div>
