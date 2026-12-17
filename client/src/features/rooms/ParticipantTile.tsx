@@ -26,6 +26,7 @@ export default function ParticipantTile({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const attachedAudioTrackIdRef = useRef<string | null>(null);
 
   const participantId = participant?.id;
   const participantStream = participant?.stream;
@@ -71,23 +72,131 @@ export default function ParticipantTile({
 
   // For remote participants, play audio even if camera is off
   useEffect(() => {
-    if (!audioRef.current || isSelf) return;
-    if (participantStream) {
+    const audioEl = audioRef.current;
+    if (!audioEl || isSelf) return;
+
+    let cleanupFns: Array<() => void> = [];
+    let gestureRetryAttached = false;
+
+    const applyPreferredSink = () => {
+      try {
+        const preferredOut = localStorage.getItem('linkup_preferred_audio_output');
+        if (
+          preferredOut &&
+          preferredOut !== 'default' &&
+          !preferredOut.startsWith('audiooutput-') &&
+          typeof (audioEl as any).setSinkId === 'function'
+        ) {
+          (audioEl as any).setSinkId(preferredOut).catch(() => {});
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const tryPlayAudio = () => {
+      audioEl.muted = false;
+      audioEl.volume = 1;
+      const playPromise = audioEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch((err: any) => {
+          console.warn(`[Audio] Playback blocked or interrupted for ${name} (${participantId}):`, err?.name || err);
+          if (!gestureRetryAttached && typeof window !== 'undefined') {
+            gestureRetryAttached = true;
+            const retryOnGesture = () => {
+              gestureRetryAttached = false;
+              window.removeEventListener('pointerdown', retryOnGesture);
+              window.removeEventListener('keydown', retryOnGesture);
+              audioEl.muted = false;
+              audioEl.play().catch(() => {});
+            };
+            window.addEventListener('pointerdown', retryOnGesture, { once: true });
+            window.addEventListener('keydown', retryOnGesture, { once: true });
+            cleanupFns.push(() => {
+              window.removeEventListener('pointerdown', retryOnGesture);
+              window.removeEventListener('keydown', retryOnGesture);
+            });
+          }
+        });
+      }
+    };
+
+    const bindAudioTrack = () => {
+      if (!participantStream) {
+        attachedAudioTrackIdRef.current = null;
+        audioEl.srcObject = null;
+        return;
+      }
+
       try {
         const stream = participantStream as MediaStream;
-        if (stream.getAudioTracks && stream.getAudioTracks().length > 0) {
-          if (audioRef.current.srcObject !== stream) {
-            audioRef.current.srcObject = stream;
-          }
-          audioRef.current.play().catch(() => {});
+        const audioTracks = typeof stream.getAudioTracks === 'function' ? stream.getAudioTracks() : [];
+        const liveAudioTrack = audioTracks.find((t) => t.readyState === 'live') || audioTracks[0];
+
+        if (!liveAudioTrack) {
+          return;
         }
+
+        // Only replace srcObject when the underlying audio track actually changes so
+        // video track updates don't interrupt ongoing audio playback.
+        if (attachedAudioTrackIdRef.current !== liveAudioTrack.id || !audioEl.srcObject) {
+          attachedAudioTrackIdRef.current = liveAudioTrack.id;
+          audioEl.srcObject = new MediaStream([liveAudioTrack]);
+          applyPreferredSink();
+          console.log(
+            `[Audio] Attached remote audio track for ${name} (${participantId}): trackId=${liveAudioTrack.id}, muted=${liveAudioTrack.muted}, enabled=${liveAudioTrack.enabled}`
+          );
+        }
+
+        if (audioEl.paused) {
+          tryPlayAudio();
+        }
+
+        const handleUnmute = () => {
+          console.log(`[Audio] Remote audio track unmuted for ${name} (${participantId})`);
+          tryPlayAudio();
+        };
+        liveAudioTrack.addEventListener('unmute', handleUnmute);
+        cleanupFns.push(() => {
+          liveAudioTrack.removeEventListener('unmute', handleUnmute);
+        });
       } catch (err) {
         // ignore audio attach errors
       }
-    } else {
-      audioRef.current.srcObject = null;
+    };
+
+    bindAudioTrack();
+
+    const stream = participantStream as MediaStream | null | undefined;
+    if (stream && typeof stream.addEventListener === 'function') {
+      const handleAddTrack = (e: MediaStreamTrackEvent) => {
+        if (e.track?.kind === 'audio') {
+          bindAudioTrack();
+        }
+      };
+      stream.addEventListener('addtrack', handleAddTrack);
+      cleanupFns.push(() => {
+        stream.removeEventListener('addtrack', handleAddTrack);
+      });
     }
-  }, [participantStream, isSelf]);
+
+    const handleSinkChanged = (e: Event) => {
+      const deviceId = (e as CustomEvent<{ deviceId?: string }>)?.detail?.deviceId;
+      if (deviceId && typeof (audioEl as any).setSinkId === 'function') {
+        (audioEl as any).setSinkId(deviceId).catch(() => {});
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('linkup:audio-output-changed', handleSinkChanged);
+      cleanupFns.push(() => {
+        window.removeEventListener('linkup:audio-output-changed', handleSinkChanged);
+      });
+    }
+
+    return () => {
+      cleanupFns.forEach((fn) => fn());
+    };
+  }, [participantStream, isSelf, participantId, name]);
 
   if (!participant || !participantId) {
     return null;

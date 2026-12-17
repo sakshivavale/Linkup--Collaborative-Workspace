@@ -257,8 +257,8 @@ export const LiveTab: React.FC<LiveTabProps> = ({
       }
 
       // Already have a live track for this device (e.g. switchVideoInput just handled it) - skip redundant getUserMedia
-      const existingVideoTrack = mediaDevices.localStream?.getVideoTracks()[0];
-      if (existingVideoTrack && existingVideoTrack.readyState === 'live') {
+      const existingVideoTrack = mediaDevices.localStream?.getVideoTracks().find((t) => t.readyState === 'live');
+      if (existingVideoTrack) {
         existingVideoTrack.enabled = true;
         if (localVideoRef.current && localVideoRef.current.srcObject !== mediaDevices.localStream) {
           localVideoRef.current.srcObject = mediaDevices.localStream;
@@ -300,6 +300,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
               }
               return stream;
             });
+            mediaDevices.refreshDevices().catch(() => {});
             if (localVideoRef.current) {
               localVideoRef.current.srcObject = stream;
               localVideoRef.current.play().catch(() => {});
@@ -354,24 +355,41 @@ export const LiveTab: React.FC<LiveTabProps> = ({
       }
 
       // Check if localStream already has an active audio track
-      const existingAudioTrack = mediaDevices.localStream?.getAudioTracks()[0];
-      if (existingAudioTrack && existingAudioTrack.readyState === 'live') {
+      const existingAudioTrack = mediaDevices.localStream?.getAudioTracks().find((t) => t.readyState === 'live');
+      if (existingAudioTrack) {
         existingAudioTrack.enabled = true;
         return;
       }
 
       if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
         try {
-          const constraints: MediaStreamConstraints = {
-            audio:
-              mediaDevices.selectedAudioInput !== 'default'
-                ? { deviceId: { exact: mediaDevices.selectedAudioInput } }
-                : true,
-          };
-          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          let stream: MediaStream;
+          const exactDeviceId =
+            mediaDevices.selectedAudioInput &&
+            mediaDevices.selectedAudioInput !== 'default' &&
+            !mediaDevices.selectedAudioInput.startsWith('audioinput-')
+              ? mediaDevices.selectedAudioInput
+              : null;
+
+          try {
+            stream = await navigator.mediaDevices.getUserMedia(
+              exactDeviceId ? { audio: { deviceId: { exact: exactDeviceId } } } : { audio: true }
+            );
+          } catch (deviceErr: any) {
+            if (exactDeviceId && !isPermissionDeniedError(deviceErr)) {
+              console.warn('[LiveTab] Exact mic device constraint failed, falling back to default mic:', deviceErr);
+              stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } else {
+              throw deviceErr;
+            }
+          }
+
           if (active) {
             setMediaPermissionDenied(false);
             mediaDevices.clearPermissionDenied();
+            stream.getAudioTracks().forEach((t) => {
+              t.enabled = true;
+            });
             mediaDevices.setLocalStream((prev) => {
               if (prev) {
                 prev.getAudioTracks().forEach((t) => t.stop());
@@ -381,6 +399,9 @@ export const LiveTab: React.FC<LiveTabProps> = ({
               return stream;
             });
             mediaDevices.setupAudioMeter(stream);
+            mediaDevices.refreshDevices().catch(() => {});
+          } else {
+            stream.getTracks().forEach((t) => t.stop());
           }
         } catch (err: any) {
           console.warn('[LiveTab] Microphone getUserMedia error:', err);
