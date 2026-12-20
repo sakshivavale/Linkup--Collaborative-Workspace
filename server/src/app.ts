@@ -1022,9 +1022,9 @@ app.patch(
     }
     userDirectoryStore.set(userId, record);
 
-    // Update database profiles table
+    // Update database profiles table (with fallback if optional camelCase columns are absent)
     try {
-      await supabase
+      const { error: profileErr } = await supabase
         .from('profiles')
         .update({
           role: normRole.toLowerCase(),
@@ -1033,6 +1033,25 @@ app.patch(
           status: record.status,
         })
         .eq('id', userId);
+
+      if (profileErr) {
+        await supabase
+          .from('profiles')
+          .update({
+            role: normRole.toLowerCase(),
+            is_approved: true,
+            status: record.status,
+          })
+          .eq('id', userId);
+      }
+
+      await supabase.auth.admin.updateUserById(userId, {
+        user_metadata: {
+          status: record.status,
+          isApproved: true,
+          is_approved: true,
+        },
+      });
     } catch (err: any) {
       console.warn('[Admin Role Update] Supabase DB note:', err.message);
     }
