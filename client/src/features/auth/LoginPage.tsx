@@ -204,7 +204,7 @@ export const LoginPage: React.FC = () => {
                     setEmail(e.target.value);
                     if (error) setError(null);
                   }}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none bg-inputBg border border-inputBorder focus:border-primary focus:ring-primary/20"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none bg-white text-slate-900 placeholder:text-slate-400 border border-inputBorder focus:border-primary focus:ring-primary/20"
                 />
               </div>
             </div>
