@@ -102,10 +102,10 @@ export const RoomCard: React.FC<RoomCardProps> = ({
       id={`room-card-${room.id}`}
       data-testid="room-card"
       onClick={handleCardClick}
-      className={`glass-panel rounded-3xl p-6 transition-all duration-300 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
+      className={`glass-panel rounded-3xl p-6 transition-all duration-300 hover:-translate-y-1 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
         isLive
-          ? 'border-rose-400/40 dark:border-rose-500/40 shadow-lg shadow-rose-500/5 dark:shadow-rose-500/10 hover:border-rose-500'
-          : 'hover:border-indigo-400/50 dark:hover:border-indigo-500/50 hover:shadow-md'
+          ? 'border-rose-400/40 dark:border-rose-500/40 shadow-lg shadow-rose-500/5 dark:shadow-rose-500/10 hover:border-rose-500/80 hover:shadow-[0_0_24px_rgba(244,63,94,0.22)]'
+          : 'border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/60 dark:hover:border-indigo-500/60 hover:shadow-[0_0_24px_rgba(99,102,241,0.18)]'
       }`}
     >
       {/* Subtle background glow for live rooms */}
@@ -168,7 +168,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                 data-testid="join-button"
                 type="button"
                 onClick={handleJoinClick}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-95 transition-all shadow-sm shadow-rose-600/30"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm shadow-rose-600/30 hover:shadow-[0_0_14px_rgba(244,63,94,0.45)] cursor-pointer"
                 title="Join active live session"
               >
                 <Video className="w-3.5 h-3.5" />
