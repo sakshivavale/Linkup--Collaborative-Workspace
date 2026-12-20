@@ -4,10 +4,6 @@ import {
   GraduationCap,
   BookOpen,
   UserMinus,
-  Key,
-  Copy,
-  Check,
-  RefreshCw,
   Radio,
   ScreenShare,
   Mic,
@@ -64,7 +60,17 @@ type PanelMember = {
   memberRole: 'host' | 'participant';
   isSelf: boolean;
 };
+interface PeoplePanelProps {
+  room: RoomSummary;
+  onRoomUpdated?: (room: RoomSummary) => void;
+}
 
+export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const currentUserId = user?.id;
+  const fullName = user?.fullName || 'Anonymous';
+  const effectiveRole: UserRole = user?.role ?? 'student';
   // US-PERM-06: Mute All state (host only)
   const [isMutingAll, setIsMutingAll] = useState(false);
   const [muteAllSuccess, setMuteAllSuccess] = useState(false);
