@@ -1,9 +1,16 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { User, Session, AuthError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { api, HttpError } from '../lib/api';
 import { socket } from '../lib/socket';
 import { UserRole, TeacherApprovalStatus } from '../types/auth';
+
+interface CheckStatusResult {
+  isApproved: boolean;
+  role: UserRole;
+  status: TeacherApprovalStatus;
+  isAdmin?: boolean;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -14,8 +21,8 @@ interface AuthContextType {
   fullName: string;
   loading: boolean;
   refreshProfile: () => Promise<void>;
-  checkStatus: () => Promise<{ isApproved: boolean; role: UserRole; status: TeacherApprovalStatus } | null>;
-  signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  checkStatus: (accessTokenOverride?: string) => Promise<CheckStatusResult | null>;
+  signIn: (email: string, password: string) => Promise<{ error: AuthError | null; isAdmin?: boolean }>;
   signOut: () => Promise<void>;
   logout: () => Promise<void>;
   resetPasswordForEmail: (email: string, customRedirectTo?: string) => Promise<{ error: AuthError | null }>;
@@ -25,6 +32,22 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function readStoredAdminSession(): { access_token: string; user: User } | null {
+  if (typeof window === 'undefined') return null;
+  const savedAdmin = localStorage.getItem('linkup_admin_session');
+  if (!savedAdmin) return null;
+  try {
+    const parsed = JSON.parse(savedAdmin);
+    if (parsed?.access_token && parsed?.user) {
+      return parsed;
+    }
+  } catch {
+    // Fall through and remove invalid cache
+  }
+  localStorage.removeItem('linkup_admin_session');
+  return null;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -33,9 +56,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [serverRole, setServerRole] = useState<UserRole | null>(null);
   const [serverStatus, setServerStatus] = useState<TeacherApprovalStatus | null>(null);
   const [serverIsApproved, setServerIsApproved] = useState<boolean | null>(null);
+  const signInInProgressRef = useRef(false);
 
-  const checkStatus = useCallback(async () => {
+  const checkStatus = useCallback(async (accessTokenOverride?: string): Promise<CheckStatusResult | null> => {
     try {
+      const requestOptions: RequestInit | undefined = accessTokenOverride
+        ? { headers: { Authorization: `Bearer ${accessTokenOverride}` } }
+        : undefined;
       const res = await api.get<{
         user: {
           id: string;
@@ -43,25 +70,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           role: UserRole;
           isApproved?: boolean;
           status?: TeacherApprovalStatus;
+          isAdmin?: boolean;
         };
-      }>('/api/me');
+      }>('/api/me', requestOptions);
 
       if (res?.user) {
-        if (res.user.role) setServerRole(res.user.role);
-        if (res.user.status) setServerStatus(res.user.status);
-        if (res.user.isApproved !== undefined) setServerIsApproved(res.user.isApproved);
-        if (res.user.fullName) setCustomFullName(res.user.fullName);
-
         const currentRole = res.user.role;
         const currentStatus = res.user.status || 'NONE';
-        const currentApproved = res.user.isApproved !== undefined
-          ? res.user.isApproved
-          : currentRole.toLowerCase() !== 'teacher' || currentStatus === 'APPROVED';
+        const currentIsAdmin =
+          Boolean(res.user.isAdmin) || (currentRole || '').toLowerCase() === 'admin';
+        const currentApproved =
+          res.user.isApproved !== undefined
+            ? res.user.isApproved
+            : currentIsAdmin || currentRole.toLowerCase() !== 'teacher' || currentStatus === 'APPROVED';
+
+        if (currentRole) setServerRole(currentRole);
+        if (res.user.status) setServerStatus(res.user.status);
+        setServerIsApproved(currentApproved);
+        if (res.user.fullName) setCustomFullName(res.user.fullName);
 
         return {
           isApproved: currentApproved,
           role: currentRole,
           status: currentStatus,
+          isAdmin: currentIsAdmin,
         };
       }
       return null;
@@ -76,34 +108,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [checkStatus]);
 
   useEffect(() => {
-    // 1. Initial session check from local storage
+    let isMounted = true;
+    let initialBootComplete = false;
+
+    // 1. Initial session check from local storage + authoritative server role sync
     const initSession = async () => {
       try {
         const { data: { session: initialSession }, error } = await supabase.auth.getSession();
         if (error) {
           console.error('[LinkUp Auth] Error retrieving session:', error.message);
         }
+        if (!isMounted) return;
+
         if (initialSession) {
           setSession(initialSession);
           setUser(initialSession.user ?? null);
-          refreshProfile();
+          await checkStatus(initialSession.access_token);
         } else {
           // Check for persistent local admin session
-          const savedAdmin = localStorage.getItem('linkup_admin_session');
-          if (savedAdmin) {
-            try {
-              const parsed = JSON.parse(savedAdmin);
-              setSession(parsed);
-              setUser(parsed.user);
-            } catch {
-              localStorage.removeItem('linkup_admin_session');
-            }
+          const parsedAdmin = readStoredAdminSession();
+          if (parsedAdmin) {
+            setSession(parsedAdmin as any);
+            setUser(parsedAdmin.user);
+            await checkStatus(parsedAdmin.access_token);
           }
         }
       } catch (err) {
         console.error('[LinkUp Auth] Unexpected error retrieving session:', err);
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          initialBootComplete = true;
+          setLoading(false);
+        }
       }
     };
 
@@ -112,97 +148,137 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // 2. Real-time auth state listener
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+    } = supabase.auth.onAuthStateChange(async (event, currentSession) => {
+      if (!isMounted) return;
+      // Avoid racing PublicRoute redirect before signIn resolves server role
+      if (signInInProgressRef.current && event === 'SIGNED_IN') {
+        return;
+      }
+
       if (currentSession) {
+        localStorage.removeItem('linkup_admin_session');
         setSession(currentSession);
         setUser(currentSession.user ?? null);
-        refreshProfile();
+        if (initialBootComplete) {
+          await checkStatus(currentSession.access_token);
+        }
       } else {
-        const savedAdmin = localStorage.getItem('linkup_admin_session');
-        if (savedAdmin) {
-          try {
-            const parsed = JSON.parse(savedAdmin);
-            setSession(parsed);
-            setUser(parsed.user);
-          } catch {
-            setSession(null);
-            setUser(null);
+        const parsedAdmin = readStoredAdminSession();
+        if (parsedAdmin) {
+          setSession(parsedAdmin as any);
+          setUser(parsedAdmin.user);
+          if (initialBootComplete) {
+            await checkStatus(parsedAdmin.access_token);
           }
         } else {
           setSession(null);
           setUser(null);
+          setCustomFullName(null);
+          setServerRole(null);
+          setServerStatus(null);
+          setServerIsApproved(null);
         }
       }
-      setLoading(false);
+
+      if (initialBootComplete && isMounted) {
+        setLoading(false);
+      }
     });
 
     return () => {
+      isMounted = false;
       subscription.unsubscribe();
     };
-  }, [refreshProfile]);
+  }, [checkStatus]);
 
   const signIn = async (email: string, password: string) => {
     const cleanEmail = email.trim().toLowerCase();
-    const isHardcodedAdmin = (cleanEmail === 'support@gmail.com' || cleanEmail === 'sakshivavale9@gmail.com') && password === '12345678';
+    const isHardcodedAdmin =
+      (cleanEmail === 'support@gmail.com' || cleanEmail === 'sakshivavale9@gmail.com') &&
+      password === '12345678';
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password,
-    });
-
-    if (error && isHardcodedAdmin) {
-      const mockName = cleanEmail === 'sakshivavale9@gmail.com' ? 'Sakshi Vavale' : 'Administrator';
-      const mockToken = cleanEmail === 'sakshivavale9@gmail.com' ? 'mock-admin-token-sakshi' : 'mock-admin-token-linkup';
-
-      // Auto-provision or fallback for hardcoded super admin from any device
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+    signInInProgressRef.current = true;
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password,
-        options: {
-          data: {
+      });
+
+      if (error && isHardcodedAdmin) {
+        const mockName = cleanEmail === 'sakshivavale9@gmail.com' ? 'Sakshi Vavale' : 'Administrator';
+        const mockToken =
+          cleanEmail === 'sakshivavale9@gmail.com' ? 'mock-admin-token-sakshi' : 'mock-admin-token-linkup';
+
+        // Auto-provision or fallback for hardcoded super admin from any device
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            data: {
+              full_name: mockName,
+              role: 'ADMIN',
+              status: 'APPROVED',
+              isApproved: true,
+              is_approved: true,
+            },
+          },
+        });
+
+        if (!signUpError && signUpData.session) {
+          localStorage.removeItem('linkup_admin_session');
+          await checkStatus(signUpData.session.access_token);
+          setServerRole('ADMIN');
+          setServerIsApproved(true);
+          setServerStatus('APPROVED');
+          setSession(signUpData.session);
+          setUser(signUpData.user);
+          return { error: null, isAdmin: true };
+        }
+
+        // Universal device fallback session for hardcoded admin
+        const mockAdminUser: any = {
+          id: cleanEmail === 'sakshivavale9@gmail.com' ? 'admin-sakshi-id' : 'admin-support-id',
+          email: cleanEmail,
+          user_metadata: {
             full_name: mockName,
             role: 'ADMIN',
             status: 'APPROVED',
             isApproved: true,
             is_approved: true,
           },
-        },
-      });
-
-      if (!signUpError && signUpData.session) {
-        setSession(signUpData.session);
-        setUser(signUpData.user);
-        return { error: null };
+        };
+        const mockAdminSession: any = {
+          access_token: mockToken,
+          user: mockAdminUser,
+        };
+        localStorage.setItem('linkup_admin_session', JSON.stringify(mockAdminSession));
+        setServerRole('ADMIN');
+        setServerIsApproved(true);
+        setServerStatus('APPROVED');
+        setCustomFullName(mockName);
+        setSession(mockAdminSession);
+        setUser(mockAdminUser);
+        return { error: null, isAdmin: true };
       }
 
-      // Universal device fallback session for hardcoded admin
-      const mockAdminUser: any = {
-        id: cleanEmail === 'sakshivavale9@gmail.com' ? 'admin-sakshi-id' : 'admin-support-id',
-        email: cleanEmail,
-        user_metadata: {
-          full_name: mockName,
-          role: 'ADMIN',
-          status: 'APPROVED',
-          isApproved: true,
-          is_approved: true,
-        },
-      };
-      const mockAdminSession: any = {
-        access_token: mockToken,
-        user: mockAdminUser,
-      };
-      localStorage.setItem('linkup_admin_session', JSON.stringify(mockAdminSession));
-      setSession(mockAdminSession);
-      setUser(mockAdminUser);
-      return { error: null };
-    }
+      if (!error && data.session) {
+        localStorage.removeItem('linkup_admin_session');
+        const profileResult = await checkStatus(data.session.access_token);
+        const isSuperAdminEmail =
+          cleanEmail === 'support@gmail.com' || cleanEmail === 'sakshivavale9@gmail.com';
+        const resolvedIsAdmin =
+          isSuperAdminEmail ||
+          Boolean(profileResult?.isAdmin) ||
+          (profileResult?.role || '').toLowerCase() === 'admin';
+        setSession(data.session);
+        setUser(data.user);
+        return { error: null, isAdmin: resolvedIsAdmin };
+      }
 
-    if (!error && data.session) {
-      setSession(data.session);
-      setUser(data.user);
+      return { error, isAdmin: false };
+    } finally {
+      signInInProgressRef.current = false;
     }
-
-    return { error };
   };
 
   const signOut = async () => {
@@ -216,6 +292,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSession(null);
       setUser(null);
       setCustomFullName(null);
+      setServerRole(null);
+      setServerStatus(null);
+      setServerIsApproved(null);
     }
   };
 
@@ -302,8 +381,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       refreshProfile();
     };
 
+    const onRoleUpdated = (data: { role?: string; isApproved?: boolean }) => {
+      if (data?.role) {
+        setServerRole(data.role as UserRole);
+      }
+      if (data?.isApproved !== undefined) {
+        setServerIsApproved(Boolean(data.isApproved));
+        setServerStatus(data.isApproved ? 'APPROVED' : 'PENDING_TEACHER');
+      }
+      refreshProfile();
+    };
+
     socket.on('teacher_verified', onTeacherVerified);
     socket.on('teacher_status_updated', onTeacherVerified);
+    socket.on('role_updated', onRoleUpdated);
 
     const profileChannel = supabase
       .channel(`profile-sync-${user.id}`)
@@ -313,13 +404,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         (payload: any) => {
           const rec = payload.new;
           if (rec) {
-            const approved =
-              rec.isApproved === true ||
-              rec.is_approved === true ||
-              rec.status === 'approved' ||
-              rec.status === 'APPROVED';
-            setServerStatus(approved ? 'APPROVED' : rec.status === 'rejected' ? 'REJECTED' : 'PENDING_TEACHER');
-            setServerRole(approved ? ((rec.role as UserRole) || 'teacher') : 'student');
+            const dbRoleLower = (rec.role || '').toString().toLowerCase();
+            if (dbRoleLower === 'admin') {
+              setServerStatus('APPROVED');
+              setServerRole('ADMIN');
+              setServerIsApproved(true);
+            } else {
+              const approved =
+                rec.isApproved === true ||
+                rec.is_approved === true ||
+                rec.status === 'approved' ||
+                rec.status === 'APPROVED';
+              setServerStatus(approved ? 'APPROVED' : rec.status === 'rejected' ? 'REJECTED' : 'PENDING_TEACHER');
+              setServerRole(approved ? ((rec.role as UserRole) || 'teacher') : 'student');
+              setServerIsApproved(approved);
+            }
             refreshProfile();
           }
         }
@@ -329,6 +428,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => {
       socket.off('teacher_verified', onTeacherVerified);
       socket.off('teacher_status_updated', onTeacherVerified);
+      socket.off('role_updated', onRoleUpdated);
       profileChannel.unsubscribe();
     };
   }, [user?.id, refreshProfile]);

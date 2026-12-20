@@ -77,15 +77,15 @@ export async function verifyToken(token: string): Promise<Me | null> {
     let isApprovedFromDb: boolean | undefined = undefined;
     let statusFromDb: any = undefined;
 
-    // If database profile exists, fetch it
+    // If database profile exists, fetch it (select * avoids failing when optional schema columns are absent)
     try {
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('profiles')
-        .select('full_name, role, is_approved, status, is_suspended, "isSuspended"')
+        .select('*')
         .eq('id', user.id)
         .single();
 
-      if (profile) {
+      if (!profileError && profile) {
         profileData = profile;
         if (profile.full_name) fullName = profile.full_name;
         if (profile.role) role = profile.role;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
   GraduationCap,
@@ -60,7 +60,9 @@ const DEFAULT_SAMPLE_ROOMS: RoomSummary[] = [
 export const DashboardPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { fullName, role, isApproved, status, refreshProfile, session } = useAuth();
+  const { fullName, role, isApproved, status, loading: authLoading, refreshProfile, session } = useAuth();
+  const isAdminRole = role?.toLowerCase() === 'admin';
+  const isApprovedAdmin = isAdminRole && isApproved === true;
   const isTeacherRole = role?.toLowerCase() === 'teacher';
   const isApprovedTeacher = isTeacherRole && isApproved;
   const isPendingTeacher = (isTeacherRole && !isApproved) || status === 'PENDING_TEACHER';
@@ -99,8 +101,9 @@ export const DashboardPage: React.FC = () => {
   }, [session]);
 
   useEffect(() => {
+    if (authLoading || isApprovedAdmin) return;
     fetchRooms();
-  }, [fetchRooms, isTeacher]);
+  }, [fetchRooms, isTeacher, authLoading, isApprovedAdmin]);
 
   useEffect(() => {
     const flash = (location.state as { flash?: string } | null)?.flash;
@@ -193,6 +196,11 @@ export const DashboardPage: React.FC = () => {
     );
     setTimeout(() => setSuccessNotification(null), 6000);
   };
+
+  // Approved admins belong on the dedicated Admin Dashboard (/admin), never the student view
+  if (isApprovedAdmin) {
+    return <Navigate to="/admin" replace />;
+  }
 
   return (
     <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">

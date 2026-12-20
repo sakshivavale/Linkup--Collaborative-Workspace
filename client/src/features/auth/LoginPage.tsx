@@ -70,7 +70,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
 
     try {
-      const { error: signInError } = await signIn(trimmedEmail, password);
+      const { error: signInError, isAdmin: isSignedInAdmin } = await signIn(trimmedEmail, password);
 
       if (signInError) {
         // Acceptance Criteria: Incorrect credentials show: "Incorrect email or password."
@@ -95,7 +95,11 @@ export const LoginPage: React.FC = () => {
       }
 
       // Successful login -> Redirect to requested page or Dashboard / Admin (AC 1.1.3)
-      const isAdminLogin = trimmedEmail.toLowerCase() === 'support@gmail.com';
+      const cleanEmail = trimmedEmail.toLowerCase();
+      const isAdminLogin =
+        Boolean(isSignedInAdmin) ||
+        cleanEmail === 'support@gmail.com' ||
+        cleanEmail === 'sakshivavale9@gmail.com';
       const destination = from === '/' && isAdminLogin ? '/admin' : from;
       navigate(destination, { replace: true });
     } catch (err: any) {

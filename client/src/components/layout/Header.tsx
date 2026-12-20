@@ -102,7 +102,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           {brandAsLink ? (
             <Link
-              to="/"
+              to={isAdmin ? '/admin' : '/'}
               className="inline-flex items-center shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl"
             >
               <Logo size="sm" showText={true} />
