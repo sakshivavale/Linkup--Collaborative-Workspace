@@ -54,11 +54,7 @@ export const getPermissionToggleId = (idKey: string, memberId: string) => {
   }
 };
 
-interface PeoplePanelProps {
-  room: RoomSummary;
-  currentJoinCode?: string | null;
-  onJoinCodeRegenerated?: (newCode: string) => void;
-}
+
 
 type PanelMember = {
   id: string;
@@ -69,21 +65,6 @@ type PanelMember = {
   isSelf: boolean;
 };
 
-export const PeoplePanel: React.FC<PeoplePanelProps> = ({
-  room,
-  currentJoinCode: initialJoinCode,
-  onJoinCodeRegenerated,
-}) => {
-  const navigate = useNavigate();
-  const { fullName, role, user } = useAuth();
-  const currentUserId = user?.id ?? 'self';
-  const effectiveRole = role ?? 'student';
-
-  const [joinCode, setJoinCode] = useState<string | null>(initialJoinCode || room.joinCode);
-  const [copiedCode, setCopiedCode] = useState(false);
-  const [isRegenerating, setIsRegenerating] = useState(false);
-  const [regenerated, setRegenerated] = useState(false);
-
   // US-PERM-06: Mute All state (host only)
   const [isMutingAll, setIsMutingAll] = useState(false);
   const [muteAllSuccess, setMuteAllSuccess] = useState(false);
@@ -91,52 +72,7 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({
   // US-ROOM-02: Real-time presence state
   const [presenceList, setPresenceList] = useState<PresenceEntry[]>(() => room.presence || []);
 
-  useEffect(() => {
-    if (initialJoinCode !== undefined) {
-      setJoinCode(initialJoinCode);
-    } else {
-      setJoinCode(room.joinCode);
-    }
-  }, [initialJoinCode, room.joinCode]);
-
-  const handleCopyJoinCode = () => {
-    const code = joinCode || room.joinCode;
-    if (code) {
-      navigator.clipboard.writeText(code);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    }
-  };
-
-  const handleRegenerateCode = async () => {
-    if (isRegenerating) return;
-    setIsRegenerating(true);
-    try {
-      const res = await api.post<{ joinCode: string }>(`/api/rooms/${room.id}/join-code`);
-      if (res?.joinCode) {
-        setJoinCode(res.joinCode);
-        room.joinCode = res.joinCode;
-        onJoinCodeRegenerated?.(res.joinCode);
-        setRegenerated(true);
-        setTimeout(() => setRegenerated(false), 2500);
-      }
-    } catch (err: any) {
-      console.warn('[PeoplePanel] Error regenerating join code:', err);
-      // Fallback for sample demo room
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let fallbackCode = '';
-      for (let i = 0; i < 6; i++) {
-        fallbackCode += chars[Math.floor(Math.random() * chars.length)];
-      }
-      setJoinCode(fallbackCode);
-      room.joinCode = fallbackCode;
-      onJoinCodeRegenerated?.(fallbackCode);
-      setRegenerated(true);
-      setTimeout(() => setRegenerated(false), 2500);
-    } finally {
-      setIsRegenerating(false);
-    }
-  };
+  
 
   const [members, setMembers] = useState<PanelMember[]>(() => {
     const selfMember: PanelMember = {
