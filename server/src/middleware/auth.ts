@@ -1,7 +1,8 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import { Me, ApiErrorResponse, RoomSummary } from '@linkup/shared';
 import { verifyToken, isUserSuspended } from '../lib/supabase';
-import { getRoomForUser, NotAMemberError } from '../lib/rooms';
+import { getRoomForUser, getRoomForGuest, NotAMemberError } from '../lib/rooms';
+import { verifyGuestToken, isGuestUser, isAdmittedGuest } from '../lib/guest';
 
 // Augment Express Request type
 declare global {
@@ -53,6 +54,20 @@ export const requireAuth: RequestHandler = async (
     });
   }
 
+  if (token.startsWith('guest.')) {
+    const guestUser = verifyGuestToken(token);
+    if (!guestUser) {
+      return res.status(401).json({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Invalid or expired guest token',
+        },
+      });
+    }
+    req.user = guestUser;
+    return next();
+  }
+
   const user = await verifyToken(token);
   if (!user) {
     return res.status(401).json({
@@ -94,6 +109,15 @@ export const requireMember: RequestHandler = async (
     });
   }
 
+  if (isGuestUser(user)) {
+    return res.status(403).json({
+      error: {
+        code: 'HOST_ONLY',
+        message: 'Only the room host can perform this action',
+      },
+    });
+  }
+
   // AC 3.4.3: Account Suspension
   if (user.isSuspended || user.status === 'SUSPENDED' || isUserSuspended(user.id)) {
     return res.status(403).json({
@@ -129,6 +153,19 @@ export const requireMember: RequestHandler = async (
   }
 
   try {
+    if (isGuestUser(user)) {
+      if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+        return res.status(403).json({
+          error: {
+            code: 'NOT_A_MEMBER',
+            message: 'Guest session is not admitted to this room',
+          },
+        });
+      }
+      req.room = await getRoomForGuest(roomId, user.id);
+      return next();
+    }
+
     const room = await getRoomForUser(user.id, roomId);
     req.room = room;
     return next();
@@ -176,6 +213,15 @@ export const requireHost: RequestHandler = async (
       error: {
         code: 'UNAUTHENTICATED',
         message: 'Authentication required',
+      },
+    });
+  }
+
+  if (isGuestUser(user)) {
+    return res.status(403).json({
+      error: {
+        code: 'HOST_ONLY',
+        message: 'Only the room host can perform this action',
       },
     });
   }
@@ -258,6 +304,15 @@ export const requireApprovedTeacher: RequestHandler = (
       error: {
         code: 'UNAUTHENTICATED',
         message: 'Authentication required',
+      },
+    });
+  }
+
+  if (isGuestUser(user)) {
+    return res.status(403).json({
+      error: {
+        code: 'HOST_ONLY',
+        message: 'Only the room host can perform this action',
       },
     });
   }

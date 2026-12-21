@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { isGuestInRoom } from '../../lib/guestSession';
 import { Loader2 } from 'lucide-react';
 
 interface ProtectedRouteProps {
@@ -23,6 +24,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
   }
 
   if (!session) {
+    const roomMatch = location.pathname.match(/^\/rooms\/([^/]+)/);
+    if (roomMatch && isGuestInRoom(roomMatch[1])) {
+      return children ? <>{children}</> : <Outlet />;
+    }
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 

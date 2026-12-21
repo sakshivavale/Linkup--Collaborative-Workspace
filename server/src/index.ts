@@ -4,7 +4,8 @@ import { Server as SocketIOServer } from 'socket.io';
 import { app } from './app';
 import { env } from './config/env';
 import { socketAuthMiddleware } from './realtime/socketAuth';
-import { getRoomForUser, NotAMemberError, closeDanglingAttendanceRecords, getActiveSession } from './lib/rooms';
+import { getRoomForUser, getRoomForGuest, NotAMemberError, closeDanglingAttendanceRecords, getActiveSession } from './lib/rooms';
+import { isGuestUser, isAdmittedGuest } from './lib/guest';
 import { recordLiveJoin, recordLiveLeave, recordSocketDisconnect } from './lib/attendance';
 import type { Member } from '@linkup/shared';
 import {
@@ -137,7 +138,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       // Membership confirmed — subscribe socket to room channels (both roomId and room:roomId)
       await socket.join(roomId);
       await socket.join(`room:${roomId}`);
@@ -702,7 +711,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       const isHost = room.myRole === 'host';
       const member = room.members?.find((m) => m.userId === user.id);
       const canWhiteboard = isHost || Boolean(member?.permissions?.canWhiteboard);
@@ -760,7 +777,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       const isHost = room.myRole === 'host';
 
       if (!isHost) {
@@ -818,7 +843,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       const hostMember = room.members?.find((m) => m.memberRole === 'host');
       const defaultHostId = hostMember?.userId || (room as any).owner_id || (room.myRole === 'host' ? user.id : '');
       const currentHolderId = getPenHolder(roomId, defaultHostId);
@@ -891,7 +924,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       const isHost = room.myRole === 'host';
 
       if (!isHost) {
@@ -960,7 +1001,15 @@ io.on('connection', (socket) => {
     }
 
     try {
-      const room = await getRoomForUser(user.id, roomId);
+      let room;
+      if (isGuestUser(user)) {
+        if (user.roomId !== roomId || !isAdmittedGuest(roomId, user.id)) {
+          throw new NotAMemberError();
+        }
+        room = await getRoomForGuest(roomId, user.id);
+      } else {
+        room = await getRoomForUser(user.id, roomId);
+      }
       const myMember = room.members?.find((m) => m.userId === user.id);
       const isHost = room.myRole === 'host';
       const canCode = isHost || Boolean(myMember?.permissions?.canCode);

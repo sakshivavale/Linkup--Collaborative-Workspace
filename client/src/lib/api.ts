@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { getGuestToken } from './guestSession';
 import { ApiErrorResponse } from '@linkup/shared';
 
 // Support VITE_API_BASE_URL, VITE_API_URL, and typo fallback VITE_APL_URL.
@@ -93,6 +94,10 @@ export async function apiFetch(
         }
       }
     } catch {}
+  }
+
+  if (!token) {
+    token = getGuestToken();
   }
 
   const headers = new Headers(options.headers || {});

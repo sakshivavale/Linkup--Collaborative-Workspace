@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { supabase } from './supabase';
+import { getGuestToken } from './guestSession';
 
 // In production the backend lives on a separate Render domain, so we read
 // VITE_API_BASE_URL (or VITE_API_URL / VITE_APL_URL). In local dev Vite's /socket.io proxy forwards to
@@ -35,6 +36,9 @@ export const socket: Socket = io(SOCKET_URL, {
         if (savedAdmin) {
           token = JSON.parse(savedAdmin)?.access_token;
         }
+      }
+      if (!token) {
+        token = getGuestToken();
       }
       cb({ token });
     } catch {

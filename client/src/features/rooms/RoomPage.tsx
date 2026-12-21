@@ -35,6 +35,7 @@ import { EditRoomModal } from '../dashboard/EditRoomModal';
 import { api, HttpError } from '../../lib/api';
 import { socket } from '../../lib/socket';
 import { useAuth } from '../../context/AuthContext';
+import { getGuestSession } from '../../lib/guestSession';
 import { PermissionToastContainer } from './PermissionToast';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { useAiAssistant } from '../../context/AiAssistantContext';
@@ -61,7 +62,10 @@ export const RoomPage: React.FC = () => {
   const { user } = useAuth();
 
   const { room, setRoom, loading, error } = useRoom(roomId);
-  const currentMember = room?.members?.find((m) => m && m.userId === user?.id);
+  const guestSession = getGuestSession();
+  const isGuestSession = Boolean(guestSession && guestSession.roomId === roomId);
+  const currentUserId = isGuestSession ? guestSession!.guestId : user?.id;
+  const currentMember = room?.members?.find((m) => m && m.userId === currentUserId);
 
   const [mainTab, setMainTab] = useState<MainTab>('live');
   const [sideTab, setSideTab] = useState<SideTab>('chat');
@@ -620,6 +624,16 @@ export const RoomPage: React.FC = () => {
             <h1 className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-[160px] sm:max-w-[240px]">
               {room.name}
             </h1>
+
+            {isGuestSession && guestSession && (
+              <Link
+                to={`/register?redirect=${encodeURIComponent(`/join/${guestSession.roomCode}`)}`}
+                data-testid="guest-upgrade-banner"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition-colors"
+              >
+                <span>Create an account to save progress &amp; keep access</span>
+              </Link>
+            )}
 
             {/* Edit button for host */}
             {room.myRole === 'host' && (

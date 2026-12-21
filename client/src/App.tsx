@@ -16,6 +16,7 @@ import { AttendancePage } from './features/attendance/AttendancePage';
 import { AdminDashboardPage } from './features/admin/AdminDashboardPage';
 import { PendingApprovalPage } from './features/auth/PendingApprovalPage';
 import { CreateRoomPage } from './features/rooms/CreateRoomPage';
+import { JoinRoomPage } from './features/rooms/JoinRoomPage';
 import { TeacherRouteGuard } from './components/auth/TeacherRouteGuard';
 import { AdminRouteGuard } from './components/auth/AdminRouteGuard';
 import { AiAssistantProvider } from './context/AiAssistantContext';
@@ -36,6 +37,15 @@ export const App: React.FC = () => {
                 </PublicRoute>
               }
             />
+            <Route
+              path="/register"
+              element={
+                <PublicRoute>
+                  <SignupPage />
+                </PublicRoute>
+              }
+            />
+            <Route path="/join/:roomCode" element={<JoinRoomPage />} />
             <Route
               path="/login"
               element={
