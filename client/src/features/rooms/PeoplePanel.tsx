@@ -14,7 +14,7 @@ import {
   Hand,
   MicOff,
 } from 'lucide-react';
-import { RoomSummary, PresenceEntry, Member, PermissionKey, UserRole } from '@linkup/shared';
+import { RoomSummary, PresenceEntry, Member, PermissionKey, Permissions, UserRole } from '@linkup/shared';
 import { useAuth } from '../../context/AuthContext';
 import { socket } from '../../lib/socket';
 import { api, HttpError } from '../../lib/api';
@@ -26,12 +26,12 @@ const PERMISSION_CONFIG: {
   idKey: string;
   Icon: React.FC<{ className?: string }>;
 }[] = [
-  { key: 'canMic', label: 'Mic', idKey: 'mic', Icon: Mic },
-  { key: 'canCamera', label: 'Camera', idKey: 'camera', Icon: Video },
-  { key: 'canScreen', label: 'Screen', idKey: 'screen', Icon: ScreenShare },
-  { key: 'canWhiteboard', label: 'Whiteboard', idKey: 'whiteboard', Icon: PenTool },
-  { key: 'canCode', label: 'Code', idKey: 'code', Icon: Code2 },
-];
+    { key: 'canMic', label: 'Mic', idKey: 'mic', Icon: Mic },
+    { key: 'canCamera', label: 'Camera', idKey: 'camera', Icon: Video },
+    { key: 'canScreen', label: 'Screen', idKey: 'screen', Icon: ScreenShare },
+    { key: 'canWhiteboard', label: 'Whiteboard', idKey: 'whiteboard', Icon: PenTool },
+    { key: 'canCode', label: 'Code', idKey: 'code', Icon: Code2 },
+  ];
 
 export const getPermissionToggleId = (idKey: string, memberId: string) => {
   switch (idKey) {
@@ -49,8 +49,6 @@ export const getPermissionToggleId = (idKey: string, memberId: string) => {
       return `toggle-perm-${idKey}-${memberId}`;
   }
 };
-
-
 
 type PanelMember = {
   id: string;
@@ -79,8 +77,6 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
 
   // US-ROOM-02: Real-time presence state
   const [presenceList, setPresenceList] = useState<PresenceEntry[]>(() => room.presence || []);
-
-  
 
   const [members, setMembers] = useState<PanelMember[]>(() => {
     const selfMember: PanelMember = {
@@ -498,11 +494,10 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                 {/* Avatar with Online/Offline indicator dot (US-ROOM-02 AC-1, AC-2, US-PERM-01 AC-1) */}
                 <div className="relative shrink-0">
                   <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ${
-                      isHostMember
-                        ? 'bg-gradient-to-tr from-indigo-600 to-indigo-500'
-                        : 'bg-gradient-to-tr from-emerald-600 to-teal-500'
-                    }`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ${isHostMember
+                      ? 'bg-gradient-to-tr from-indigo-600 to-indigo-500'
+                      : 'bg-gradient-to-tr from-emerald-600 to-teal-500'
+                      }`}
                   >
                     {getInitials(member.name)}
                   </div>
@@ -511,11 +506,10 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                     data-testid={`member-presence-${memberId}`}
                     data-status={isOnline ? 'online' : 'offline'}
                     title={isOnline ? 'Online' : 'Offline'}
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-950 transition-colors duration-200 ${
-                      isOnline
-                        ? 'bg-emerald-500 shadow-sm'
-                        : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-950 transition-colors duration-200 ${isOnline
+                      ? 'bg-emerald-500 shadow-sm'
+                      : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
                   />
                 </div>
 
@@ -673,13 +667,12 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                               ? 'Host permissions are permanently enabled and locked'
                               : `${label}: ${isEnabled ? 'Allowed (click to revoke)' : 'Disabled (click to grant)'}`
                           }
-                          className={`flex-1 inline-flex items-center justify-center gap-1 px-1 py-1 rounded-md text-[10px] font-semibold transition-all select-none ${
-                            isLocked
-                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 cursor-not-allowed opacity-90'
-                              : isEnabled
+                          className={`flex-1 inline-flex items-center justify-center gap-1 px-1 py-1 rounded-md text-[10px] font-semibold transition-all select-none ${isLocked
+                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 cursor-not-allowed opacity-90'
+                            : isEnabled
                               ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 active:scale-95 shadow-xs'
                               : 'bg-slate-100 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 hover:text-slate-600 dark:hover:text-slate-300'
-                          }`}
+                            }`}
                           aria-label={`${label} permission for ${member.name}`}
                           aria-pressed={isEnabled}
                         >
