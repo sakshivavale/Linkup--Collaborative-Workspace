@@ -13,6 +13,7 @@ import {
   Edit3
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { copyInviteLink } from '../../lib/inviteLink';
 import { EditRoomModal } from './EditRoomModal';
 
 interface RoomCardProps {
@@ -50,7 +51,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
     e.stopPropagation();
     const codeToCopy = currentJoinCode || room.joinCode;
     if (codeToCopy) {
-      navigator.clipboard.writeText(codeToCopy);
+      void copyInviteLink(codeToCopy);
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
     }

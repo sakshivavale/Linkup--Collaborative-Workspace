@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getAuthRedirect, clearAuthRedirect } from '../../lib/guestSession';
 import { Loader2 } from 'lucide-react';
 
 interface PublicRouteProps {
@@ -23,8 +24,9 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
   }
 
   if (session) {
-    const redirectParam = new URLSearchParams(location.search).get('redirect');
+    const redirectParam = new URLSearchParams(location.search).get('redirect') || getAuthRedirect();
     if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
+      clearAuthRedirect();
       return <Navigate to={redirectParam} replace />;
     }
 

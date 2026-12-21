@@ -1,6 +1,7 @@
 import { Socket } from 'socket.io';
 import { Me } from '@linkup/shared';
 import { verifyToken } from '../lib/supabase';
+import { verifyGuestToken } from '../lib/guest';
 
 export interface SocketData {
   user: Me;
@@ -21,7 +22,7 @@ export const socketAuthMiddleware = async (
     return next(new Error('UNAUTHENTICATED'));
   }
 
-  const user = await verifyToken(token);
+  const user = token.startsWith('guest.') ? verifyGuestToken(token) : await verifyToken(token);
   if (!user) {
     return next(new Error('UNAUTHENTICATED'));
   }

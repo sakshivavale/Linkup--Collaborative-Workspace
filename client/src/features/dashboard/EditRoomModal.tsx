@@ -29,6 +29,10 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
 }) => {
   const [name, setName] = useState(room.name);
   const [description, setDescription] = useState(room.description || '');
+  const [allowGuests, setAllowGuests] = useState(Boolean(room.allowGuests));
+  const [guestRequiresApproval, setGuestRequiresApproval] = useState(
+    room.guestRequiresApproval !== undefined ? Boolean(room.guestRequiresApproval) : true
+  );
   const [touchedName, setTouchedName] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
@@ -42,6 +46,10 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
     if (isOpen) {
       setName(room.name);
       setDescription(room.description || '');
+      setAllowGuests(Boolean(room.allowGuests));
+      setGuestRequiresApproval(
+        room.guestRequiresApproval !== undefined ? Boolean(room.guestRequiresApproval) : true
+      );
       setTouchedName(false);
       setIsSubmitting(false);
       setIsArchiving(false);
@@ -83,6 +91,8 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
       const payload = {
         name: trimmedName,
         description: description.trim() ? description.trim() : null,
+        allowGuests,
+        guestRequiresApproval,
       };
 
       const updated = await api.patch<RoomSummary>(`/api/rooms/${room.id}`, payload);
@@ -247,6 +257,46 @@ export const EditRoomModal: React.FC<EditRoomModalProps> = ({
               <p className="text-[11px] text-rose-500 font-medium pl-1">
                 {descError}
               </p>
+            )}
+          </div>
+
+          {/* Guest Access Settings */}
+          <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/40 cursor-pointer">
+              <div>
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Allow guest join
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                  Allow visitors with invite link to join without an account
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={allowGuests}
+                onChange={(e) => setAllowGuests(e.target.checked)}
+                data-testid="edit-toggle-allow-guests"
+                className="h-4 w-4 accent-indigo-600 rounded"
+              />
+            </label>
+            {allowGuests && (
+              <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-800/40 cursor-pointer">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                    Require host approval for guests
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                    Guests wait in lobby until admitted by host
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={guestRequiresApproval}
+                  onChange={(e) => setGuestRequiresApproval(e.target.checked)}
+                  data-testid="edit-toggle-guest-approval"
+                  className="h-4 w-4 accent-indigo-600 rounded"
+                />
+              </label>
             )}
           </div>
 

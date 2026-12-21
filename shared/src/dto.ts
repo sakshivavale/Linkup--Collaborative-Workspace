@@ -1,4 +1,4 @@
-export type UserRole = 'teacher' | 'student' | 'admin' | 'TEACHER' | 'STUDENT' | 'ADMIN';
+export type UserRole = 'teacher' | 'student' | 'admin' | 'TEACHER' | 'STUDENT' | 'ADMIN' | 'GUEST';
 export type MemberRole = 'host' | 'participant';
 
 export type TeacherApprovalStatus = 'PENDING_TEACHER' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'NONE';
@@ -122,6 +122,8 @@ export interface CreateRoomDto {
   name: string;
   description?: string | null;
   defaultPermissions?: Partial<Permissions>;
+  allowGuests?: boolean;
+  guestRequiresApproval?: boolean;
 }
 
 /** US-ROOM-05: payload sent by host to edit room name/description or archive */
@@ -129,6 +131,8 @@ export interface UpdateRoomDto {
   name?: string;
   description?: string | null;
   archived?: boolean;
+  allowGuests?: boolean;
+  guestRequiresApproval?: boolean;
 }
 
 /** US-DASH-03: response after room creation — RoomSummary with join code always present */
@@ -146,6 +150,8 @@ export interface RoomSummary {
   myRole: MemberRole;
   activeSessionId: string | null;
   createdAt: string;
+  allowGuests?: boolean;
+  guestRequiresApproval?: boolean;
   members?: Member[];
   presence?: PresenceEntry[];
   activeScreenShare?: ActiveScreenShare | null;
@@ -163,6 +169,34 @@ export interface Member {
   memberRole: MemberRole;
   permissions: Permissions;
   joinedAt: string;
+  isGuest?: boolean;
+}
+
+export interface RoomPreviewDto {
+  roomId: string;
+  roomCode: string;
+  title: string;
+  teacherName: string;
+  isLive: boolean;
+  memberCount: number;
+  allowGuests: boolean;
+  requiresApproval: boolean;
+}
+
+export interface GuestJoinResponse {
+  status: 'admitted' | 'waiting' | 'denied';
+  roomId: string;
+  roomCode: string;
+  guestId: string;
+  displayName: string;
+  token?: string;
+  permissions?: Permissions;
+}
+
+export interface WaitingGuestEntry {
+  guestId: string;
+  displayName: string;
+  requestedAt: string;
 }
 
 /** US-ROOM-02: Real-time room presence tracking */

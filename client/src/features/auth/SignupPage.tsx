@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { api } from '../../lib/api';
+import { saveAuthRedirect, getAuthRedirect, clearAuthRedirect } from '../../lib/guestSession';
 import { SignUpFormData, SignUpFormErrors } from '../../types/auth';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { Logo } from '../../components/ui/Logo';
@@ -21,6 +22,13 @@ import {
 
 export const SignupPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectQuery = new URLSearchParams(location.search).get('redirect');
+  if (redirectQuery) {
+    saveAuthRedirect(redirectQuery);
+  }
+  const redirectParam = redirectQuery || getAuthRedirect();
+  const isJoinRedirect = Boolean(redirectParam && redirectParam.startsWith('/join/'));
 
   const [formData, setFormData] = useState<SignUpFormData>({
     fullName: '',
@@ -192,9 +200,13 @@ export const SignupPage: React.FC = () => {
         }
       }
 
-      // Navigation: Super-Admin goes directly to /admin, others to /
+      // Navigation: Super-Admin goes directly to /admin, others to redirectParam or /
       if (isSuperAdmin) {
+        clearAuthRedirect();
         navigate('/admin', { replace: true });
+      } else if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
+        clearAuthRedirect();
+        navigate(redirectParam, { replace: true });
       } else {
         navigate('/', { replace: true });
       }
@@ -233,6 +245,15 @@ export const SignupPage: React.FC = () => {
 
         {/* Signup Form Card */}
         <div className="glass-panel rounded-2xl p-6 sm:p-8">
+          {isJoinRedirect && (
+            <div
+              role="status"
+              data-testid="join-auth-banner"
+              className="mb-5 p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold text-center"
+            >
+              Sign in or create an account to join.
+            </div>
+          )}
           {/* General Error Banner */}
           {errors.general && (
             <div 
@@ -464,7 +485,7 @@ export const SignupPage: React.FC = () => {
           <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800/80 text-center text-xs text-slate-600 dark:text-slate-400">
             Already have an account?{' '}
             <Link 
-              to="/login" 
+              to={redirectParam ? `/login?redirect=${encodeURIComponent(redirectParam)}` : '/login'}
               className="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors underline underline-offset-4"
             >
               Sign in

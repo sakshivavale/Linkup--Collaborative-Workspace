@@ -15,6 +15,14 @@ import {
 } from '@linkup/shared';
 import { getActiveScreenShare } from '../realtime/screenShare';
 import { deleteLivekitRoom } from './livekit';
+import {
+  getRoomGuestSettings,
+  setRoomGuestSettings,
+  getAdmittedGuestsForRoom,
+  getAdmittedGuestRecord,
+  updateGuestPermissions,
+  removeGuestFromRoom,
+} from './guest';
 
 export const mockAttendanceStore = new Map<string, any>();
 
@@ -166,7 +174,7 @@ export async function getRoomsForUser(userId: string): Promise<RoomSummary[]> {
     // 2. Fetch room details ordered newest first (US-DASH-01 Criterion 3)
     const { data: roomRows, error: roomsError } = await supabase
       .from('rooms')
-      .select('id, name, description, join_code, owner_id, created_at, archived_at')
+      .select('*')
       .in('id', roomIds)
       .is('archived_at', null)
       .order('created_at', { ascending: false });
@@ -219,6 +227,7 @@ export async function getRoomsForUser(userId: string): Promise<RoomSummary[]> {
     const summaries: RoomSummary[] = roomRows.map((r) => {
       const myRole = roleByRoomId.get(r.id) || 'participant';
       const activeSessionId = activeSessionByRoomId.get(r.id) || null;
+      const guestSettings = getRoomGuestSettings(r.id, r);
 
       return {
         id: r.id,
@@ -230,6 +239,8 @@ export async function getRoomsForUser(userId: string): Promise<RoomSummary[]> {
         myRole,
         activeSessionId, // US-DASH-02: non-null if live session active
         createdAt: r.created_at,
+        allowGuests: guestSettings.allowGuests,
+        guestRequiresApproval: guestSettings.guestRequiresApproval,
       };
     });
 
@@ -449,7 +460,7 @@ export async function getRoomForUser(
   // 2. Fetch room details
   const { data: room, error: roomErr } = await supabase
     .from('rooms')
-    .select('id, name, description, join_code, owner_id, created_at, archived_at')
+    .select('*')
     .eq('id', roomId)
     .is('archived_at', null)
     .maybeSingle();
@@ -518,6 +529,9 @@ export async function getRoomForUser(
     };
   });
 
+  const guestSettings = getRoomGuestSettings(room.id, room);
+  const guestMembers = getAdmittedGuestsForRoom(room.id);
+
   return {
     id: room.id,
     name: room.name,
@@ -528,7 +542,9 @@ export async function getRoomForUser(
     myRole,
     activeSessionId: session?.id ?? null,
     createdAt: room.created_at,
-    members,
+    allowGuests: guestSettings.allowGuests,
+    guestRequiresApproval: guestSettings.guestRequiresApproval,
+    members: [...members, ...guestMembers],
     presence: getRoomPresence(room.id),
     activeScreenShare: getActiveScreenShare(room.id),
   };
@@ -544,8 +560,12 @@ export async function createRoom(
     name: string;
     description?: string | null;
     defaultPermissions?: Partial<Permissions>;
+    allowGuests?: boolean;
+    guestRequiresApproval?: boolean;
   }
 ): Promise<Room> {
+  const allowGuests = data.allowGuests ?? false;
+  const guestRequiresApproval = data.guestRequiresApproval ?? true;
   const defaultPermissions: Permissions = {
     canMic: data.defaultPermissions?.canMic ?? true,
     canCamera: data.defaultPermissions?.canCamera ?? true,
@@ -586,7 +606,7 @@ export async function createRoom(
   let dbInsertSucceeded = false;
 
   try {
-    const { data: insertedRoom, error: roomError } = await supabase
+    let { data: insertedRoom, error: roomError } = await supabase
       .from('rooms')
       .insert({
         name: data.name,
@@ -594,9 +614,27 @@ export async function createRoom(
         join_code: joinCode,
         owner_id: ownerId,
         default_permissions: defaultPermsDb,
+        allow_guests: allowGuests,
+        guest_requires_approval: guestRequiresApproval,
       })
       .select('id, created_at')
       .single();
+
+    if (roomError && (roomError.code === '42703' || roomError.code === 'PGRST204' || roomError.message?.includes('allow_guests'))) {
+      const retry = await supabase
+        .from('rooms')
+        .insert({
+          name: data.name,
+          description: data.description || null,
+          join_code: joinCode,
+          owner_id: ownerId,
+          default_permissions: defaultPermsDb,
+        })
+        .select('id, created_at')
+        .single();
+      insertedRoom = retry.data;
+      roomError = retry.error;
+    }
 
     if (roomError) {
       const isRealUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId);
@@ -672,6 +710,8 @@ export async function createRoom(
     console.warn('[Rooms Service] Unexpected exception during room creation (fallback to in-memory):', err?.message || err);
   }
 
+  setRoomGuestSettings(roomId, { allowGuests, guestRequiresApproval });
+
   const roomSummary: RoomSummary = {
     id: roomId,
     name: data.name,
@@ -682,6 +722,8 @@ export async function createRoom(
     myRole: 'host',
     activeSessionId: null,
     createdAt,
+    allowGuests,
+    guestRequiresApproval,
   };
 
   if (!dbInsertSucceeded) {
@@ -838,6 +880,17 @@ export async function removeRoomMember(
     error.code = 'FORBIDDEN';
     error.status = 403;
     throw error;
+  }
+
+  if (normalizedTargetUserId.startsWith('guest-')) {
+    const removed = removeGuestFromRoom(normalizedRoomId, normalizedTargetUserId);
+    if (!removed) {
+      const error: any = new Error('Guest not found in room');
+      error.code = 'NOT_FOUND';
+      error.status = 404;
+      throw error;
+    }
+    return;
   }
 
   const { data: targetMembership, error: membershipError } = await supabase
@@ -1019,6 +1072,17 @@ export async function updateMemberPermissions(
     error.code = 'FORBIDDEN';
     error.status = 403;
     throw error;
+  }
+
+  if (normalizedTarget.startsWith('guest-')) {
+    const updatedGuest = updateGuestPermissions(normalizedRoomId, normalizedTarget, patch);
+    if (!updatedGuest) {
+      const error: any = new Error('Guest not found in room');
+      error.code = 'NOT_FOUND';
+      error.status = 404;
+      throw error;
+    }
+    return updatedGuest;
   }
 
   const { data: memberRow, error: memberError } = await supabase
@@ -1556,14 +1620,43 @@ export async function updateRoom(
     updatePayload.archived_at = null;
   }
 
-  const { error: updateError } = await supabase
-    .from('rooms')
-    .update(updatePayload)
-    .eq('id', normalizedRoomId);
+  if (updates.allowGuests !== undefined || updates.guestRequiresApproval !== undefined) {
+    setRoomGuestSettings(normalizedRoomId, {
+      allowGuests: updates.allowGuests,
+      guestRequiresApproval: updates.guestRequiresApproval,
+    });
+    if (updates.allowGuests !== undefined) {
+      updatePayload.allow_guests = Boolean(updates.allowGuests);
+    }
+    if (updates.guestRequiresApproval !== undefined) {
+      updatePayload.guest_requires_approval = Boolean(updates.guestRequiresApproval);
+    }
+  }
 
-  if (updateError) {
-    console.error('[Rooms Service] Error updating room:', updateError.message);
-    throw new Error('Failed to update room');
+  if (Object.keys(updatePayload).length > 0) {
+    let { error: updateError } = await supabase
+      .from('rooms')
+      .update(updatePayload)
+      .eq('id', normalizedRoomId);
+
+    if (updateError && (updateError.code === '42703' || updateError.code === 'PGRST204' || updateError.message?.includes('allow_guests'))) {
+      delete updatePayload.allow_guests;
+      delete updatePayload.guest_requires_approval;
+      if (Object.keys(updatePayload).length > 0) {
+        const retry = await supabase
+          .from('rooms')
+          .update(updatePayload)
+          .eq('id', normalizedRoomId);
+        updateError = retry.error;
+      } else {
+        updateError = null;
+      }
+    }
+
+    if (updateError) {
+      console.error('[Rooms Service] Error updating room:', updateError.message);
+      throw new Error('Failed to update room');
+    }
   }
 
   if (updates.archived) {
@@ -2569,5 +2662,195 @@ export async function getAttendanceCSV(
 ): Promise<string> {
   const rows = await getAttendanceSummary(userId, roomId, sessionId);
   return attendanceToCSV(rows);
+}
+
+/**
+ * Public non-sensitive room preview by 6-character roomCode for /join/:roomCode.
+ * Returns 404 if invalid or not found. Never exposes sensitive fields.
+ */
+export async function getRoomPreviewByCode(rawCode: string): Promise<{
+  roomId: string;
+  roomCode: string;
+  title: string;
+  teacherName: string;
+  isLive: boolean;
+  memberCount: number;
+  allowGuests: boolean;
+  requiresApproval: boolean;
+}> {
+  const code = (rawCode || '').trim().toUpperCase();
+  if (!code || code.length !== 6) {
+    throw Object.assign(new Error('Room not found'), { code: 'ROOM_NOT_FOUND', status: 404 });
+  }
+
+  for (const sample of Object.values(DEFAULT_SAMPLE_ROOMS)) {
+    if (sample.joinCode?.toUpperCase() === code) {
+      const settings = getRoomGuestSettings(sample.id);
+      return {
+        roomId: sample.id,
+        roomCode: code,
+        title: sample.name,
+        teacherName: sample.hostName,
+        isLive: Boolean(sample.activeSessionId),
+        memberCount: sample.memberCount,
+        allowGuests: settings.allowGuests,
+        requiresApproval: settings.guestRequiresApproval,
+      };
+    }
+  }
+
+  const { data: room, error: roomError } = await supabase
+    .from('rooms')
+    .select('*')
+    .eq('join_code', code)
+    .is('archived_at', null)
+    .maybeSingle();
+
+  if (roomError) {
+    console.error('[Rooms Service] Error fetching room preview:', roomError.message);
+    throw new Error('Failed to load room preview');
+  }
+
+  if (!room) {
+    throw Object.assign(new Error('Room not found'), { code: 'ROOM_NOT_FOUND', status: 404 });
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('full_name')
+    .eq('id', room.owner_id)
+    .maybeSingle();
+
+  const { count } = await supabase
+    .from('room_members')
+    .select('room_id', { count: 'exact', head: true })
+    .eq('room_id', room.id);
+
+  const { data: activeSession } = await supabase
+    .from('live_sessions')
+    .select('id')
+    .eq('room_id', room.id)
+    .is('ended_at', null)
+    .maybeSingle();
+
+  const settings = getRoomGuestSettings(room.id, room);
+
+  return {
+    roomId: room.id,
+    roomCode: code,
+    title: room.name,
+    teacherName: profile?.full_name || 'Instructor',
+    isLive: Boolean(activeSession?.id),
+    memberCount: count ?? 1,
+    allowGuests: settings.allowGuests,
+    requiresApproval: settings.guestRequiresApproval,
+  };
+}
+
+/**
+ * Load room summary for an admitted guest without creating a permanent membership.
+ */
+export async function getRoomForGuest(roomId: string, guestId: string): Promise<RoomSummary> {
+  const guestRecord = getAdmittedGuestRecord(roomId, guestId);
+  if (!guestRecord) {
+    throw new NotAMemberError();
+  }
+
+  if (DEFAULT_SAMPLE_ROOMS[roomId]) {
+    const sample = DEFAULT_SAMPLE_ROOMS[roomId];
+    const settings = getRoomGuestSettings(roomId);
+    return {
+      ...sample,
+      joinCode: null,
+      myRole: 'participant',
+      allowGuests: settings.allowGuests,
+      guestRequiresApproval: settings.guestRequiresApproval,
+      members: [...(sample.members || []), ...getAdmittedGuestsForRoom(roomId)],
+      presence: getRoomPresence(roomId),
+    };
+  }
+
+  const { data: room, error: roomErr } = await supabase
+    .from('rooms')
+    .select('*')
+    .eq('id', roomId)
+    .is('archived_at', null)
+    .maybeSingle();
+
+  if (roomErr || !room) {
+    throw Object.assign(new Error('Room not found'), { code: 'ROOM_NOT_FOUND', status: 404 });
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('full_name')
+    .eq('id', room.owner_id)
+    .maybeSingle();
+
+  const { count } = await supabase
+    .from('room_members')
+    .select('room_id', { count: 'exact', head: true })
+    .eq('room_id', roomId);
+
+  const { data: session } = await supabase
+    .from('live_sessions')
+    .select('id')
+    .eq('room_id', roomId)
+    .is('ended_at', null)
+    .maybeSingle();
+
+  const { data: roomMembers } = await supabase
+    .from('room_members')
+    .select('user_id, member_role, joined_at, can_mic, can_camera, can_screen, can_whiteboard, can_code')
+    .eq('room_id', roomId)
+    .order('joined_at', { ascending: true });
+
+  const memberUserIds = (roomMembers || []).map((m) => m.user_id);
+  const { data: memberProfiles } = await supabase
+    .from('profiles')
+    .select('id, full_name, role')
+    .in('id', memberUserIds.length > 0 ? memberUserIds : ['__missing__']);
+
+  const profileMap = new Map<string, { full_name: string; role: 'teacher' | 'student' }>();
+  (memberProfiles || []).forEach((p) => {
+    profileMap.set(p.id, { full_name: p.full_name, role: p.role });
+  });
+
+  const members: Member[] = (roomMembers || []).map((m) => {
+    const p = profileMap.get(m.user_id);
+    return {
+      userId: m.user_id,
+      fullName: p?.full_name || 'Unknown User',
+      userRole: p?.role || 'student',
+      memberRole: m.member_role as MemberRole,
+      permissions: {
+        canMic: Boolean(m.can_mic),
+        canCamera: Boolean(m.can_camera),
+        canScreen: Boolean(m.can_screen),
+        canWhiteboard: m.member_role === 'host' ? true : Boolean(m.can_whiteboard),
+        canCode: Boolean(m.can_code),
+      },
+      joinedAt: m.joined_at,
+    };
+  });
+
+  const settings = getRoomGuestSettings(room.id, room);
+
+  return {
+    id: room.id,
+    name: room.name,
+    description: room.description,
+    joinCode: null,
+    hostName: profile?.full_name || 'Instructor',
+    memberCount: count ?? 1,
+    myRole: 'participant',
+    activeSessionId: session?.id ?? null,
+    createdAt: room.created_at,
+    allowGuests: settings.allowGuests,
+    guestRequiresApproval: settings.guestRequiresApproval,
+    members: [...members, ...getAdmittedGuestsForRoom(room.id)],
+    presence: getRoomPresence(room.id),
+    activeScreenShare: getActiveScreenShare(room.id),
+  };
 }
 
