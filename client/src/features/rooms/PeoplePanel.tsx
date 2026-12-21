@@ -63,14 +63,16 @@ type PanelMember = {
 interface PeoplePanelProps {
   room: RoomSummary;
   onRoomUpdated?: (room: RoomSummary) => void;
+  currentJoinCode?: string | null;
+  onJoinCodeRegenerated?: (newCode: string) => void;
 }
 
 export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
-  const { user } = useAuth();
+  const { user, fullName: authFullName, role } = useAuth();
   const navigate = useNavigate();
   const currentUserId = user?.id;
-  const fullName = user?.fullName || 'Anonymous';
-  const effectiveRole: UserRole = user?.role ?? 'student';
+  const fullName = authFullName || 'Anonymous';
+  const effectiveRole: UserRole = role ?? 'student';
   // US-PERM-06: Mute All state (host only)
   const [isMutingAll, setIsMutingAll] = useState(false);
   const [muteAllSuccess, setMuteAllSuccess] = useState(false);

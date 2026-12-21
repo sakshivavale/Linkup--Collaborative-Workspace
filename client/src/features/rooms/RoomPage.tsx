@@ -1090,7 +1090,7 @@ export const RoomPage: React.FC = () => {
                 <PeoplePanel 
                   room={room} 
                   currentJoinCode={currentJoinCode}
-                  onJoinCodeRegenerated={(newCode) => {
+                  onJoinCodeRegenerated={(newCode: string) => {
                     setCurrentJoinCode(newCode);
                     if (room) room.joinCode = newCode;
                   }}
