@@ -1,6 +1,7 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { getAuthRedirect, clearAuthRedirect } from '../../lib/guestSession';
 import { Loader2 } from 'lucide-react';
 
 interface PublicRouteProps {
@@ -8,7 +9,8 @@ interface PublicRouteProps {
 }
 
 export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
-  const { session, loading } = useAuth();
+  const { session, role, isApproved, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -22,8 +24,14 @@ export const PublicRoute: React.FC<PublicRouteProps> = ({ children }) => {
   }
 
   if (session) {
-    // If user is already authenticated, redirect to Dashboard
-    return <Navigate to="/" replace />;
+    const redirectParam = new URLSearchParams(location.search).get('redirect') || getAuthRedirect();
+    if (redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')) {
+      clearAuthRedirect();
+      return <Navigate to={redirectParam} replace />;
+    }
+
+    const isApprovedAdmin = (role || '').toUpperCase() === 'ADMIN' && isApproved === true;
+    return <Navigate to={isApprovedAdmin ? '/admin' : '/'} replace />;
   }
 
   return <>{children}</>;

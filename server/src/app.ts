@@ -24,7 +24,19 @@ import {
   getAttendanceSummary,
   getAttendanceCSV,
   getMockSessions,
+  getRoomPreviewByCode,
 } from './lib/rooms';
+import {
+  isGuestUser,
+  checkGuestJoinRateLimit,
+  admitGuestToRoom,
+  addWaitingGuest,
+  getWaitingGuestStatus,
+  getAdmittedGuestRecord,
+  getWaitingGuestsForRoom,
+  admitWaitingGuest,
+  denyWaitingGuest,
+} from './lib/guest';
 import { getRoomPresence, removeSocketFromRoom, setUserHandStatus } from './realtime/presence';
 import { getActiveScreenShare, stopScreenShare } from './realtime/screenShare';
 import { getChatMessages, createChatMessage } from './lib/chat';
@@ -115,11 +127,34 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     req.path.startsWith('/api/auth/register') ||
     req.path.startsWith('/auth/register') ||
     req.path.startsWith('/api/admin') ||
-    req.path.startsWith('/admin')
+    req.path.startsWith('/admin') ||
+    (req.method === 'GET' && /^\/api\/rooms\/[^/]+\/preview\/?$/i.test(req.path)) ||
+    (req.method === 'POST' && /^\/api\/rooms\/[^/]+\/guest-join\/?$/i.test(req.path)) ||
+    (req.method === 'GET' && /^\/api\/rooms\/[^/]+\/guest-status\/[^/]+\/?$/i.test(req.path))
   ) {
     return next();
   }
   return requireAuth(req, res, next);
+});
+
+// Block guest tokens from account-only endpoints
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (!isGuestUser(req.user)) {
+    return next();
+  }
+  const allowedRoomPath = new RegExp(
+    `^/(?:api/)?rooms/${req.user.roomId}(?:/(?:code|whiteboard|messages|screen-share|livekit-token|sessions/active))?/?$`,
+    'i'
+  );
+  if (allowedRoomPath.test(req.path)) {
+    return next();
+  }
+  return res.status(403).json({
+    error: {
+      code: 'GUEST_FORBIDDEN',
+      message: 'Guest sessions cannot access account endpoints',
+    },
+  });
 });
 
 // Unauthenticated execution worker health check endpoint
@@ -1022,9 +1057,9 @@ app.patch(
     }
     userDirectoryStore.set(userId, record);
 
-    // Update database profiles table
+    // Update database profiles table (with fallback if optional camelCase columns are absent)
     try {
-      await supabase
+      const { error: profileErr } = await supabase
         .from('profiles')
         .update({
           role: normRole.toLowerCase(),
@@ -1033,6 +1068,25 @@ app.patch(
           status: record.status,
         })
         .eq('id', userId);
+
+      if (profileErr) {
+        await supabase
+          .from('profiles')
+          .update({
+            role: normRole.toLowerCase(),
+            is_approved: true,
+            status: record.status,
+          })
+          .eq('id', userId);
+      }
+
+      await supabase.auth.admin.updateUserById(userId, {
+        user_metadata: {
+          status: record.status,
+          isApproved: true,
+          is_approved: true,
+        },
+      });
     } catch (err: any) {
       console.warn('[Admin Role Update] Supabase DB note:', err.message);
     }
@@ -1282,7 +1336,7 @@ app.get('/api/rooms', async (req: Request, res: Response) => {
 app.post('/api/rooms', requireApprovedTeacher, async (req: Request, res: Response) => {
   const user = req.user!;
 
-  const { name, description, defaultPermissions } = req.body || {};
+  const { name, description, defaultPermissions, allowGuests, guestRequiresApproval } = req.body || {};
 
   if (typeof name !== 'string' || name.trim().length === 0) {
     return res.status(400).json({
@@ -1337,6 +1391,8 @@ app.post('/api/rooms', requireApprovedTeacher, async (req: Request, res: Respons
       name: trimmedName,
       description: trimmedDesc,
       defaultPermissions: perms,
+      allowGuests: allowGuests !== undefined ? Boolean(allowGuests) : false,
+      guestRequiresApproval: guestRequiresApproval !== undefined ? Boolean(guestRequiresApproval) : true,
     });
 
     return res.status(201).json(createdRoom);
@@ -1443,6 +1499,147 @@ app.post('/api/rooms/join', async (req: Request, res: Response) => {
         code: 'INTERNAL_SERVER_ERROR',
         message: 'Failed to join room',
       },
+    });
+  }
+});
+
+// Public room preview by 6-char roomCode (no auth)
+app.get('/api/rooms/:roomCode/preview', async (req: Request, res: Response) => {
+  try {
+    const preview = await getRoomPreviewByCode(req.params.roomCode);
+    return res.status(200).json(preview);
+  } catch (err: any) {
+    if (err?.code === 'ROOM_NOT_FOUND' || err?.status === 404) {
+      return res.status(404).json({
+        error: { code: 'ROOM_NOT_FOUND', message: 'No room found with that code.' },
+      });
+    }
+    console.error('[Rooms API] Error loading room preview:', err);
+    return res.status(500).json({
+      error: { code: 'INTERNAL_SERVER_ERROR', message: 'Failed to load room preview' },
+    });
+  }
+});
+
+// Public rate-limited guest join by 6-char roomCode
+app.post('/api/rooms/:roomCode/guest-join', async (req: Request, res: Response) => {
+  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  if (!checkGuestJoinRateLimit(clientIp)) {
+    return res.status(429).json({
+      error: { code: 'TOO_MANY_REQUESTS', message: 'Too many guest join attempts. Please wait a minute.' },
+    });
+  }
+
+  const rawName = req.body?.displayName;
+  if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION', message: 'Display name is required' },
+    });
+  }
+  const displayName = rawName.trim();
+  if (displayName.length > 50) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION', message: 'Display name cannot exceed 50 characters' },
+    });
+  }
+
+  try {
+    const preview = await getRoomPreviewByCode(req.params.roomCode);
+    if (!preview.allowGuests) {
+      return res.status(403).json({
+        error: { code: 'GUESTS_DISABLED', message: 'Guest join is not enabled for this classroom.' },
+      });
+    }
+
+    if (preview.requiresApproval) {
+      const waiting = addWaitingGuest(preview.roomId, preview.roomCode, displayName);
+      const io = req.app.get('io');
+      if (io) {
+        io.to(`room:${preview.roomId}:host`).emit('guest:waiting', {
+          roomId: preview.roomId,
+          guest: {
+            guestId: waiting.guestId,
+            displayName: waiting.displayName,
+            requestedAt: waiting.requestedAt,
+          },
+        });
+      }
+      return res.status(200).json({
+        status: 'waiting',
+        roomId: preview.roomId,
+        roomCode: preview.roomCode,
+        guestId: waiting.guestId,
+        displayName: waiting.displayName,
+      });
+    }
+
+    const { record, token } = admitGuestToRoom(preview.roomId, preview.roomCode, displayName);
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`room:${preview.roomId}`).emit('member:joined', {
+        roomId: preview.roomId,
+        member: {
+          userId: record.guestId,
+          fullName: record.displayName,
+          userRole: 'GUEST',
+          memberRole: 'participant',
+          permissions: record.permissions,
+          joinedAt: record.joinedAt,
+          isGuest: true,
+        },
+      });
+    }
+
+    return res.status(200).json({
+      status: 'admitted',
+      roomId: preview.roomId,
+      roomCode: preview.roomCode,
+      guestId: record.guestId,
+      displayName: record.displayName,
+      token,
+      permissions: record.permissions,
+    });
+  } catch (err: any) {
+    if (err?.code === 'ROOM_NOT_FOUND' || err?.status === 404) {
+      return res.status(404).json({
+        error: { code: 'ROOM_NOT_FOUND', message: 'No room found with that code.' },
+      });
+    }
+    console.error('[Rooms API] Error during guest join:', err);
+    return res.status(500).json({
+      error: { code: 'INTERNAL_SERVER_ERROR', message: 'Failed to join as guest' },
+    });
+  }
+});
+
+// Public waiting-room status polling for a guest
+app.get('/api/rooms/:roomCode/guest-status/:guestId', async (req: Request, res: Response) => {
+  try {
+    const preview = await getRoomPreviewByCode(req.params.roomCode);
+    const record = getWaitingGuestStatus(preview.roomId, req.params.guestId);
+    if (!record) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Guest request not found' },
+      });
+    }
+    const admittedRecord = record.status === 'admitted' ? getAdmittedGuestRecord(preview.roomId, record.guestId) : null;
+    return res.status(200).json({
+      status: record.status,
+      roomId: preview.roomId,
+      roomCode: preview.roomCode,
+      guestId: record.guestId,
+      displayName: record.displayName,
+      token: record.status === 'admitted' ? record.token : undefined,
+      permissions: admittedRecord?.permissions,
+    });
+  } catch (err: any) {
+    if (err?.code === 'ROOM_NOT_FOUND' || err?.status === 404) {
+      return res.status(404).json({
+        error: { code: 'ROOM_NOT_FOUND', message: 'No room found with that code.' },
+      });
+    }
+    return res.status(500).json({
+      error: { code: 'INTERNAL_SERVER_ERROR', message: 'Failed to check guest status' },
     });
   }
 });
@@ -2251,14 +2448,20 @@ app.patch(
     }
 
     const roomId = req.params.roomId || req.params.id;
-    const { name, description, archived } = req.body || {};
+    const { name, description, archived, allowGuests, guestRequiresApproval } = req.body || {};
 
     // Validation: ensure at least one field is provided
-    if (name === undefined && description === undefined && archived === undefined) {
+    if (
+      name === undefined &&
+      description === undefined &&
+      archived === undefined &&
+      allowGuests === undefined &&
+      guestRequiresApproval === undefined
+    ) {
       return res.status(400).json({
         error: {
           code: 'VALIDATION',
-          message: 'At least one field (name, description, archived) must be provided',
+          message: 'At least one field (name, description, archived, allowGuests, guestRequiresApproval) must be provided',
         },
       });
     }
@@ -2318,6 +2521,8 @@ app.patch(
         name: name !== undefined ? name.trim() : undefined,
         description: description !== undefined ? (description === null ? null : description.trim()) : undefined,
         archived,
+        allowGuests: allowGuests !== undefined ? Boolean(allowGuests) : undefined,
+        guestRequiresApproval: guestRequiresApproval !== undefined ? Boolean(guestRequiresApproval) : undefined,
       });
 
       // Broadcast socket event if io is available
@@ -2375,6 +2580,68 @@ app.patch(
         },
       });
     }
+  }
+);
+
+// Host-only: List waiting guests for a room
+app.get(
+  ['/api/rooms/:roomId/guests/waiting', '/api/rooms/:id/guests/waiting'],
+  requireMember,
+  requireHost,
+  (req: Request, res: Response) => {
+    const roomId = req.params.roomId || req.params.id;
+    return res.status(200).json({ waiting: getWaitingGuestsForRoom(roomId) });
+  }
+);
+
+// Host-only: Admit a waiting guest
+app.post(
+  ['/api/rooms/:roomId/guests/:guestId/admit', '/api/rooms/:id/guests/:guestId/admit'],
+  requireMember,
+  requireHost,
+  (req: Request, res: Response) => {
+    const roomId = req.params.roomId || req.params.id;
+    const { guestId } = req.params;
+    const admitted = admitWaitingGuest(roomId, guestId);
+    if (!admitted) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Waiting guest not found' },
+      });
+    }
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`room:${roomId}`).emit('member:joined', {
+        roomId,
+        member: {
+          userId: admitted.record.guestId,
+          fullName: admitted.record.displayName,
+          userRole: 'GUEST',
+          memberRole: 'participant',
+          permissions: admitted.record.permissions,
+          joinedAt: admitted.record.joinedAt,
+          isGuest: true,
+        },
+      });
+    }
+    return res.status(200).json({ ok: true, guestId });
+  }
+);
+
+// Host-only: Deny a waiting guest
+app.post(
+  ['/api/rooms/:roomId/guests/:guestId/deny', '/api/rooms/:id/guests/:guestId/deny'],
+  requireMember,
+  requireHost,
+  (req: Request, res: Response) => {
+    const roomId = req.params.roomId || req.params.id;
+    const { guestId } = req.params;
+    const denied = denyWaitingGuest(roomId, guestId);
+    if (!denied) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Waiting guest not found' },
+      });
+    }
+    return res.status(200).json({ ok: true, guestId });
   }
 );
 

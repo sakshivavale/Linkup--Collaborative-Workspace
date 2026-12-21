@@ -40,6 +40,11 @@ export const TeacherRouteGuard: React.FC<TeacherRouteGuardProps> = ({ children }
     return <Navigate to="/pending-approval" replace />;
   }
 
+  // Approved administrators should land on /admin rather than student dashboard
+  if (role?.toLowerCase() === 'admin' && isApproved) {
+    return <Navigate to="/admin" replace />;
+  }
+
   // Non-teachers (students) are redirected to the main dashboard
   if (!isTeacher) {
     return <Navigate to="/" replace />;

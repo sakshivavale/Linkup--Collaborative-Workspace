@@ -4,10 +4,6 @@ import {
   GraduationCap,
   BookOpen,
   UserMinus,
-  Key,
-  Copy,
-  Check,
-  RefreshCw,
   Radio,
   ScreenShare,
   Mic,
@@ -17,9 +13,12 @@ import {
   Lock,
   Hand,
   MicOff,
+  Check,
+  X,
 } from 'lucide-react';
-import { RoomSummary, PresenceEntry, Member, PermissionKey, UserRole } from '@linkup/shared';
+import { RoomSummary, PresenceEntry, Member, PermissionKey, Permissions, UserRole, WaitingGuestEntry } from '@linkup/shared';
 import { useAuth } from '../../context/AuthContext';
+import { getGuestSession } from '../../lib/guestSession';
 import { socket } from '../../lib/socket';
 import { api, HttpError } from '../../lib/api';
 import { useNavigate } from 'react-router-dom';
@@ -30,12 +29,12 @@ const PERMISSION_CONFIG: {
   idKey: string;
   Icon: React.FC<{ className?: string }>;
 }[] = [
-  { key: 'canMic', label: 'Mic', idKey: 'mic', Icon: Mic },
-  { key: 'canCamera', label: 'Camera', idKey: 'camera', Icon: Video },
-  { key: 'canScreen', label: 'Screen', idKey: 'screen', Icon: ScreenShare },
-  { key: 'canWhiteboard', label: 'Whiteboard', idKey: 'whiteboard', Icon: PenTool },
-  { key: 'canCode', label: 'Code', idKey: 'code', Icon: Code2 },
-];
+    { key: 'canMic', label: 'Mic', idKey: 'mic', Icon: Mic },
+    { key: 'canCamera', label: 'Camera', idKey: 'camera', Icon: Video },
+    { key: 'canScreen', label: 'Screen', idKey: 'screen', Icon: ScreenShare },
+    { key: 'canWhiteboard', label: 'Whiteboard', idKey: 'whiteboard', Icon: PenTool },
+    { key: 'canCode', label: 'Code', idKey: 'code', Icon: Code2 },
+  ];
 
 export const getPermissionToggleId = (idKey: string, memberId: string) => {
   switch (idKey) {
@@ -64,6 +63,19 @@ type PanelMember = {
   memberRole: 'host' | 'participant';
   isSelf: boolean;
 };
+interface PeoplePanelProps {
+  room: RoomSummary;
+}
+
+export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
+  const { user, fullName: authFullName, role } = useAuth();
+  const navigate = useNavigate();
+  const guestSession = getGuestSession();
+  const isGuestSelf = Boolean(guestSession && guestSession.roomId === room.id);
+  const currentUserId = isGuestSelf ? guestSession!.guestId : user?.id;
+  const fullName = isGuestSelf ? guestSession!.displayName : (authFullName || 'Anonymous');
+  const effectiveRole: UserRole = isGuestSelf ? 'GUEST' : (role ?? 'student');
+  const [waitingGuests, setWaitingGuests] = useState<WaitingGuestEntry[]>([]);
 
   // US-PERM-06: Mute All state (host only)
   const [isMutingAll, setIsMutingAll] = useState(false);
@@ -72,7 +84,7 @@ type PanelMember = {
   // US-ROOM-02: Real-time presence state
   const [presenceList, setPresenceList] = useState<PresenceEntry[]>(() => room.presence || []);
 
-  
+
 
   const [members, setMembers] = useState<PanelMember[]>(() => {
     const selfMember: PanelMember = {
@@ -246,6 +258,23 @@ type PanelMember = {
     socket.on('perm:changed', onPermChanged);
     socket.on('perm:bulk', onPermBulk);
 
+    const onGuestWaiting = (data: { roomId: string; guest: WaitingGuestEntry }) => {
+      if (data.roomId !== room.id || !data.guest) return;
+      setWaitingGuests((prev) =>
+        prev.some((g) => g.guestId === data.guest.guestId) ? prev : [...prev, data.guest]
+      );
+    };
+    socket.on('guest:waiting', onGuestWaiting);
+
+    if (room.myRole === 'host') {
+      api
+        .get<{ waiting: WaitingGuestEntry[] }>(`/api/rooms/${room.id}/guests/waiting`)
+        .then((res) => {
+          if (Array.isArray(res?.waiting)) setWaitingGuests(res.waiting);
+        })
+        .catch(() => {});
+    }
+
     return () => {
       socket.off('presence:update', onPresenceUpdate);
       socket.off('hand:changed', onHandChanged);
@@ -254,8 +283,9 @@ type PanelMember = {
       socket.off('room:kicked', onRoomKicked);
       socket.off('perm:changed', onPermChanged);
       socket.off('perm:bulk', onPermBulk);
+      socket.off('guest:waiting', onGuestWaiting);
     };
-  }, [currentUserId, members, navigate, room.id, room.members]);
+  }, [currentUserId, members, navigate, room.id, room.members, room.myRole]);
 
   const handleTogglePermission = async (member: PanelMember, permKey: PermissionKey) => {
     if (!member.userId || member.memberRole === 'host' || room.myRole !== 'host') return;
@@ -463,6 +493,48 @@ type PanelMember = {
         </div>
       )}
 
+      {/* Waiting Guests for Host */}
+      {room.myRole === 'host' && waitingGuests.length > 0 && (
+        <div className="mx-3 mt-3 p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-2 shrink-0">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+            Waiting Guests ({waitingGuests.length})
+          </div>
+          {waitingGuests.map((guest) => (
+            <div key={guest.guestId} className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                {guest.displayName}
+              </span>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  data-testid={`admit-guest-${guest.guestId}`}
+                  onClick={async () => {
+                    await api.post(`/api/rooms/${room.id}/guests/${guest.guestId}/admit`);
+                    setWaitingGuests((prev) => prev.filter((g) => g.guestId !== guest.guestId));
+                  }}
+                  className="p-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white"
+                  title="Admit guest"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid={`deny-guest-${guest.guestId}`}
+                  onClick={async () => {
+                    await api.post(`/api/rooms/${room.id}/guests/${guest.guestId}/deny`);
+                    setWaitingGuests((prev) => prev.filter((g) => g.guestId !== guest.guestId));
+                  }}
+                  className="p-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white"
+                  title="Deny guest"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Member list with Role badges, Online/Offline dot, and In Call indicators */}
       <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2 min-h-0">
         {members.map((member) => {
@@ -490,11 +562,10 @@ type PanelMember = {
                 {/* Avatar with Online/Offline indicator dot (US-ROOM-02 AC-1, AC-2, US-PERM-01 AC-1) */}
                 <div className="relative shrink-0">
                   <div
-                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ${
-                      isHostMember
-                        ? 'bg-gradient-to-tr from-indigo-600 to-indigo-500'
-                        : 'bg-gradient-to-tr from-emerald-600 to-teal-500'
-                    }`}
+                    className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shadow-sm ${isHostMember
+                      ? 'bg-gradient-to-tr from-indigo-600 to-indigo-500'
+                      : 'bg-gradient-to-tr from-emerald-600 to-teal-500'
+                      }`}
                   >
                     {getInitials(member.name)}
                   </div>
@@ -503,11 +574,10 @@ type PanelMember = {
                     data-testid={`member-presence-${memberId}`}
                     data-status={isOnline ? 'online' : 'offline'}
                     title={isOnline ? 'Online' : 'Offline'}
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-950 transition-colors duration-200 ${
-                      isOnline
-                        ? 'bg-emerald-500 shadow-sm'
-                        : 'bg-slate-300 dark:bg-slate-600'
-                    }`}
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-950 transition-colors duration-200 ${isOnline
+                      ? 'bg-emerald-500 shadow-sm'
+                      : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
                   />
                 </div>
 
@@ -527,7 +597,7 @@ type PanelMember = {
                   </div>
 
                   <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                    {/* Role badge (Teacher / Student) */}
+                    {/* Role badge (Teacher / Guest / Student) */}
                     {(member.role || '').toLowerCase() === 'teacher' ? (
                       <span
                         id={`member-role-${memberId}`}
@@ -536,6 +606,14 @@ type PanelMember = {
                       >
                         <GraduationCap className="w-3 h-3 text-indigo-500 shrink-0" />
                         <span>Teacher</span>
+                      </span>
+                    ) : (member.role || '').toUpperCase() === 'GUEST' || member.userId?.startsWith('guest-') ? (
+                      <span
+                        id={`member-role-${memberId}`}
+                        data-testid={`member-role-${memberId}`}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/80"
+                      >
+                        <span>Guest</span>
                       </span>
                     ) : (
                       <span
@@ -665,13 +743,12 @@ type PanelMember = {
                               ? 'Host permissions are permanently enabled and locked'
                               : `${label}: ${isEnabled ? 'Allowed (click to revoke)' : 'Disabled (click to grant)'}`
                           }
-                          className={`flex-1 inline-flex items-center justify-center gap-1 px-1 py-1 rounded-md text-[10px] font-semibold transition-all select-none ${
-                            isLocked
-                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 cursor-not-allowed opacity-90'
-                              : isEnabled
+                          className={`flex-1 inline-flex items-center justify-center gap-1 px-1 py-1 rounded-md text-[10px] font-semibold transition-all select-none ${isLocked
+                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60 cursor-not-allowed opacity-90'
+                            : isEnabled
                               ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 active:scale-95 shadow-xs'
                               : 'bg-slate-100 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 hover:text-slate-600 dark:hover:text-slate-300'
-                          }`}
+                            }`}
                           aria-label={`${label} permission for ${member.name}`}
                           aria-pressed={isEnabled}
                         >

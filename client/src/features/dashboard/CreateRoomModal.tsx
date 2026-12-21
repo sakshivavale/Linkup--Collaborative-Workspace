@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api, HttpError } from '../../lib/api';
+import { copyInviteLink } from '../../lib/inviteLink';
 import { Room, Permissions, PermissionKey } from '@linkup/shared';
 import {
   X,
@@ -12,6 +13,10 @@ import {
   PlusCircle,
   ShieldCheck,
   AlertCircle,
+  Copy,
+  Check,
+  CheckCircle2,
+  Users,
 } from 'lucide-react';
 
 interface CreateRoomModalProps {
@@ -76,6 +81,10 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState<Permissions>(DEFAULT_PERMISSIONS);
+  const [allowGuests, setAllowGuests] = useState(false);
+  const [guestRequiresApproval, setGuestRequiresApproval] = useState(true);
+  const [createdRoom, setCreatedRoom] = useState<Room | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -88,6 +97,10 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
       setName('');
       setDescription('');
       setPermissions(DEFAULT_PERMISSIONS);
+      setAllowGuests(false);
+      setGuestRequiresApproval(true);
+      setCreatedRoom(null);
+      setCopiedLink(false);
       setTouchedName(false);
       setIsSubmitting(false);
       setErrorMessage(null);
@@ -162,9 +175,12 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
         name: trimmedName,
         description: description.trim() ? description.trim() : null,
         defaultPermissions: permissions,
+        allowGuests,
+        guestRequiresApproval,
       };
 
       const newRoom = await api.post<Room>('/api/rooms', payload);
+      setCreatedRoom(newRoom);
       onSuccess(newRoom);
     } catch (err: unknown) {
       if (err instanceof HttpError) {
@@ -249,7 +265,56 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
           </button>
         </div>
 
-        {/* Scrollable form body */}
+        {/* Confirmation view or form */}
+        {createdRoom ? (
+          <div className="p-6 space-y-5" data-testid="room-created-confirmation">
+            <div className="flex items-center gap-3 p-4 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300">
+              <CheckCircle2 className="w-6 h-6 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div>
+                <p className="text-sm font-bold">Classroom "{createdRoom.name}" created!</p>
+                <p className="text-xs opacity-90">Share the invite link or 6-character code with your students.</p>
+              </div>
+            </div>
+
+            {createdRoom.joinCode && (
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Room Code</span>
+                  <span className="text-base font-mono font-extrabold tracking-widest text-indigo-600 dark:text-indigo-400">
+                    {createdRoom.joinCode}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="create-room-copy-invite-btn"
+                  onClick={async () => {
+                    if (createdRoom.joinCode) {
+                      const ok = await copyInviteLink(createdRoom.joinCode);
+                      if (ok) {
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 2000);
+                      }
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  <span>{copiedLink ? 'Invite link copied!' : 'Copy Invite Link'}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
           {errorMessage && (
             <div
@@ -427,6 +492,50 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             </div>
           </div>
 
+          {/* Guest Access Settings */}
+          <div className="space-y-2 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+            <h3 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+              <Users className="w-4 h-4 text-indigo-500" />
+              <span>Guest Access</span>
+            </h3>
+            <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 cursor-pointer">
+              <div>
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                  Allow guest join
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                  Let visitors join with a display name via invite link
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={allowGuests}
+                onChange={(e) => setAllowGuests(e.target.checked)}
+                data-testid="toggle-allow-guests"
+                className="h-4 w-4 accent-indigo-600 rounded"
+              />
+            </label>
+            {allowGuests && (
+              <label className="flex items-center justify-between p-3 rounded-xl border border-slate-200/70 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/40 cursor-pointer">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200 block">
+                    Require host approval for guests
+                  </span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                    Place guests in a waiting room until you admit them
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={guestRequiresApproval}
+                  onChange={(e) => setGuestRequiresApproval(e.target.checked)}
+                  data-testid="toggle-guest-approval"
+                  className="h-4 w-4 accent-indigo-600 rounded"
+                />
+              </label>
+            )}
+          </div>
+
           {/* Footer Actions */}
           <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800/80 flex items-center justify-end gap-3">
             <button
@@ -460,6 +569,7 @@ export const CreateRoomModal: React.FC<CreateRoomModalProps> = ({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

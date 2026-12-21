@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { socket } from '../../lib/socket';
 import { api } from '../../lib/api';
@@ -42,6 +42,114 @@ interface NotificationState {
   type: 'success' | 'info' | 'error';
   message: string;
 }
+
+const AnimatedNumber: React.FC<{ value: number; duration?: number }> = ({
+  value,
+  duration = 700,
+}) => {
+  const [displayValue, setDisplayValue] = useState(0);
+  const prevValueRef = useRef(0);
+
+  useEffect(() => {
+    const start = prevValueRef.current;
+    const end = Number.isFinite(value) ? value : 0;
+    if (start === end) {
+      setDisplayValue(end);
+      return;
+    }
+
+    let rafId = 0;
+    let startTime: number | null = null;
+
+    const step = (timestamp: number) => {
+      if (startTime === null) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // Ease-out cubic for a smooth finish
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = Math.round(start + (end - start) * eased);
+      setDisplayValue(current);
+
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        prevValueRef.current = end;
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [value, duration]);
+
+  return <>{displayValue.toLocaleString()}</>;
+};
+
+const DonutRing: React.FC<{
+  percentage: number;
+  strokeColor: string;
+  trackClass?: string;
+  gradientId: string;
+  gradientStart: string;
+  gradientEnd: string;
+}> = ({
+  percentage,
+  strokeColor,
+  trackClass = 'text-slate-200 dark:text-slate-700/70',
+  gradientId,
+  gradientStart,
+  gradientEnd,
+}) => {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  const size = 56;
+  const strokeWidth = 5;
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const [animatedPct, setAnimatedPct] = useState(0);
+
+  useEffect(() => {
+    const timer = requestAnimationFrame(() => setAnimatedPct(clamped));
+    return () => cancelAnimationFrame(timer);
+  }, [clamped]);
+
+  const offset = circumference - (animatedPct / 100) * circumference;
+
+  return (
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+        <defs>
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={gradientStart} />
+            <stop offset="100%" stopColor={gradientEnd} />
+          </linearGradient>
+        </defs>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={strokeWidth}
+          className={trackClass}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={`url(#${gradientId})`}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 800ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+        />
+      </svg>
+      <span className={`absolute text-[11px] font-bold tabular-nums ${strokeColor}`}>
+        {Math.round(clamped)}%
+      </span>
+    </div>
+  );
+};
 
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -499,6 +607,25 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Platform Analytics Overview (Shown on Overview tab) */}
         {activeTab === 'overview' && (
           <section className="mb-10 w-full" aria-label="Platform Analytics Overview">
+            <style>{`
+              @keyframes metricShimmer {
+                0% { background-position: 0% 50%; }
+                50% { background-position: 100% 50%; }
+                100% { background-position: 0% 50%; }
+              }
+              @keyframes metricEqBar {
+                0%, 100% { transform: scaleY(0.3); opacity: 0.7; }
+                50% { transform: scaleY(1); opacity: 1; }
+              }
+              .metric-gradient-bar {
+                background-size: 200% 100%;
+                animation: metricShimmer 3s ease infinite;
+              }
+              .metric-eq-bar {
+                transform-origin: bottom;
+                animation: metricEqBar 1.1s ease-in-out infinite;
+              }
+            `}</style>
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Core Platform Metrics
@@ -509,185 +636,266 @@ export const AdminDashboardPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-              {/* Card 1: Total Users */}
-              <div
-                id="card-total-users"
-                className="glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Users</span>
-                  <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                    <Users className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <div
-                    id="stat-total-users"
-                    data-testid="analytics-total-users"
-                    className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"
-                  >
-                    {analyticsLoading && !isUsingCached ? (
-                      <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
-                    ) : (
-                      analytics.totalUsers
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Registered profiles across all roles
-                  </p>
-                </div>
-              </div>
+            {(() => {
+              const studentPct =
+                analytics.totalUsers > 0
+                  ? Math.min(100, Math.round((analytics.activeStudents / analytics.totalUsers) * 100))
+                  : 0;
+              const teacherPct =
+                analytics.totalUsers > 0
+                  ? Math.min(100, Math.round((analytics.approvedTeachers / analytics.totalUsers) * 100))
+                  : 0;
+              const activeUsersPct =
+                analytics.totalUsers > 0
+                  ? Math.min(
+                      100,
+                      Math.round(
+                        ((analytics.activeStudents + analytics.approvedTeachers) / analytics.totalUsers) * 100
+                      )
+                    )
+                  : 0;
 
-              {/* Card 2: Active Students */}
-              <div
-                id="card-active-students"
-                className="glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Students</span>
-                  <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                  {/* Card 1: Total Users */}
                   <div
-                    id="stat-active-students"
-                    data-testid="analytics-active-students"
-                    className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"
+                    id="card-total-users"
+                    className="group relative glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:border-blue-500/50 hover:shadow-[0_0_24px_rgba(59,130,246,0.22)] overflow-hidden"
                   >
-                    {analyticsLoading && !isUsingCached ? (
-                      <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
-                    ) : (
-                      analytics.activeStudents
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Users where role === 'STUDENT'
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 3: Approved Teachers */}
-              <div
-                id="card-approved-teachers"
-                className="glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Approved Teachers</span>
-                  <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <div
-                    id="stat-approved-teachers"
-                    data-testid="analytics-approved-teachers"
-                    className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"
-                  >
-                    {analyticsLoading && !isUsingCached ? (
-                      <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
-                    ) : (
-                      analytics.approvedTeachers
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                    Teachers with isApproved === true
-                  </p>
-                </div>
-              </div>
-
-              {/* Card 4: Pending Approvals (AC 3.1.2) */}
-              <div
-                id="card-pending-approvals"
-                className="glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pending Approvals</span>
-                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
-                  <div
-                    id="stat-pending-approvals"
-                    data-testid="analytics-pending-approvals"
-                    className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"
-                  >
-                    {analyticsLoading && !isUsingCached ? (
-                      <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
-                    ) : (
-                      analytics.pendingApprovals
-                    )}
-                  </div>
-
-                  <div className="mt-2.5">
-                    {analytics.pendingApprovals > 0 ? (
-                      <div className="flex flex-col gap-1.5">
-                        <span
-                          id="pending-urgency-badge"
-                          data-testid="pending-urgency-badge"
-                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 border border-amber-300/40 dark:border-amber-500/30 w-fit"
-                        >
-                          {analytics.pendingApprovals} Pending Review
-                        </span>
-                        <button
-                          id="review-queue-link"
-                          data-testid="review-queue-link"
-                          onClick={() => {
-                            setActiveTab('approvals');
-                            navigate('/admin/approvals');
-                          }}
-                          className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 hover:underline transition-all group w-fit"
-                        >
-                          <span>Review Queue</span>
-                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </button>
+                    <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-blue-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="flex items-center justify-between mb-3 relative">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Users</span>
+                      <div className="p-2 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/20 transition-transform duration-300 group-hover:scale-110">
+                        <Users className="w-4 h-4" />
                       </div>
-                    ) : (
+                    </div>
+                    <div className="relative">
                       <div
-                        id="all-caught-up"
-                        data-testid="all-caught-up"
-                        className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400"
+                        id="stat-total-users"
+                        data-testid="analytics-total-users"
+                        className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums"
                       >
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                        <span>All Caught Up</span>
+                        {analyticsLoading && !isUsingCached ? (
+                          <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                        ) : (
+                          <AnimatedNumber value={analytics.totalUsers} />
+                        )}
                       </div>
-                    )}
+                      <div className="mt-2.5 h-1.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-700/70 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-blue-500 via-sky-400 to-indigo-500 metric-gradient-bar transition-all duration-700 ease-out"
+                          style={{
+                            width:
+                              analyticsLoading && !isUsingCached
+                                ? '0%'
+                                : analytics.totalUsers > 0
+                                ? `${Math.max(12, activeUsersPct)}%`
+                                : '0%',
+                          }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-2">
+                        Registered profiles across all roles
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Card 5: Active Rooms */}
-              <div
-                id="card-active-rooms"
-                className="glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between hover:border-slate-300 dark:hover:border-slate-700 transition-all"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Rooms</span>
-                  <div className="p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                    <Radio className="w-4 h-4" />
-                  </div>
-                </div>
-                <div>
+                  {/* Card 2: Active Students */}
                   <div
-                    id="stat-active-rooms"
-                    data-testid="analytics-active-rooms"
-                    className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white"
+                    id="card-active-students"
+                    className="group relative glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:border-indigo-500/50 hover:shadow-[0_0_24px_rgba(99,102,241,0.22)] overflow-hidden"
                   >
-                    {analyticsLoading && !isUsingCached ? (
-                      <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
-                    ) : (
-                      analytics.activeRooms
-                    )}
+                    <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-indigo-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="flex items-center justify-between mb-3 relative">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Students</span>
+                      <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 ring-1 ring-indigo-500/20 transition-transform duration-300 group-hover:scale-110">
+                        <GraduationCap className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="flex items-end justify-between gap-3 relative">
+                      <div className="min-w-0">
+                        <div
+                          id="stat-active-students"
+                          data-testid="analytics-active-students"
+                          className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums"
+                        >
+                          {analyticsLoading && !isUsingCached ? (
+                            <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                          ) : (
+                            <AnimatedNumber value={analytics.activeStudents} />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          {studentPct}% of Total Users
+                        </p>
+                      </div>
+                      {!(analyticsLoading && !isUsingCached) && (
+                        <DonutRing
+                          percentage={studentPct}
+                          strokeColor="text-indigo-600 dark:text-indigo-300"
+                          gradientId="students-donut-gradient"
+                          gradientStart="#6366f1"
+                          gradientEnd="#a78bfa"
+                        />
+                      )}
+                    </div>
                   </div>
-                  <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live Workspaces</span>
+
+                  {/* Card 3: Approved Teachers */}
+                  <div
+                    id="card-approved-teachers"
+                    className="group relative glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:border-emerald-500/50 hover:shadow-[0_0_24px_rgba(16,185,129,0.22)] overflow-hidden"
+                  >
+                    <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-emerald-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="flex items-center justify-between mb-3 relative">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Approved Teachers</span>
+                      <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 ring-1 ring-emerald-500/20 transition-transform duration-300 group-hover:scale-110">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="flex items-end justify-between gap-3 relative">
+                      <div className="min-w-0">
+                        <div
+                          id="stat-approved-teachers"
+                          data-testid="analytics-approved-teachers"
+                          className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums"
+                        >
+                          {analyticsLoading && !isUsingCached ? (
+                            <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                          ) : (
+                            <AnimatedNumber value={analytics.approvedTeachers} />
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                          {teacherPct}% of Total Users
+                        </p>
+                      </div>
+                      {!(analyticsLoading && !isUsingCached) && (
+                        <DonutRing
+                          percentage={teacherPct}
+                          strokeColor="text-emerald-600 dark:text-emerald-300"
+                          gradientId="teachers-donut-gradient"
+                          gradientStart="#10b981"
+                          gradientEnd="#34d399"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card 4: Pending Approvals (AC 3.1.2) */}
+                  <div
+                    id="card-pending-approvals"
+                    className="group relative glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:border-amber-500/50 hover:shadow-[0_0_24px_rgba(245,158,11,0.22)] overflow-hidden"
+                  >
+                    <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-amber-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="flex items-center justify-between mb-3 relative">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pending Approvals</span>
+                      <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 ring-1 ring-amber-500/20 transition-transform duration-300 group-hover:scale-110">
+                        <Clock className="w-4 h-4" />
+                      </div>
+                    </div>
+                    <div className="relative">
+                      <div
+                        id="stat-pending-approvals"
+                        data-testid="analytics-pending-approvals"
+                        className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums"
+                      >
+                        {analyticsLoading && !isUsingCached ? (
+                          <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                        ) : (
+                          <AnimatedNumber value={analytics.pendingApprovals} />
+                        )}
+                      </div>
+
+                      <div className="mt-2.5">
+                        {analytics.pendingApprovals > 0 ? (
+                          <div className="flex flex-col gap-1.5">
+                            <span
+                              id="pending-urgency-badge"
+                              data-testid="pending-urgency-badge"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 shadow-[0_0_12px_rgba(245,158,11,0.3)] animate-pulse w-fit"
+                            >
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 dark:bg-amber-400" />
+                              Needs Review
+                            </span>
+                            <button
+                              id="review-queue-link"
+                              data-testid="review-queue-link"
+                              onClick={() => {
+                                setActiveTab('approvals');
+                                navigate('/admin/approvals');
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 hover:underline transition-all group/link w-fit"
+                            >
+                              <span>Review Queue</span>
+                              <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/link:translate-x-0.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div
+                            id="all-caught-up"
+                            data-testid="all-caught-up"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35 shadow-[0_0_12px_rgba(16,185,129,0.28)] animate-pulse w-fit"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400" />
+                            <span>All Caught Up</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 5: Active Rooms */}
+                  <div
+                    id="card-active-rooms"
+                    className="group relative glass-panel p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 hover:border-purple-500/50 hover:shadow-[0_0_24px_rgba(168,85,247,0.24)] overflow-hidden"
+                  >
+                    <div className="pointer-events-none absolute -top-10 -right-10 h-24 w-24 rounded-full bg-purple-500/10 blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                    <div className="flex items-center justify-between mb-3 relative">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Active Rooms</span>
+                      <div className="relative p-2 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 ring-1 ring-purple-500/20 transition-transform duration-300 group-hover:scale-110">
+                        <span className="pointer-events-none absolute inset-0 rounded-xl bg-purple-500/20 animate-ping opacity-60" />
+                        <Radio className="w-4 h-4 relative animate-pulse" />
+                      </div>
+                    </div>
+                    <div className="flex items-end justify-between gap-3 relative">
+                      <div className="min-w-0">
+                        <div
+                          id="stat-active-rooms"
+                          data-testid="analytics-active-rooms"
+                          className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums"
+                        >
+                          {analyticsLoading && !isUsingCached ? (
+                            <div className="h-8 w-16 bg-slate-200 dark:bg-slate-700 animate-pulse rounded-lg" />
+                          ) : (
+                            <AnimatedNumber value={analytics.activeRooms} />
+                          )}
+                        </div>
+                        <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span>Live Workspaces</span>
+                        </div>
+                      </div>
+                      <div className="flex items-end gap-1 h-7 pb-0.5 shrink-0" aria-hidden="true">
+                        {[
+                          { h: '45%', delay: '0s' },
+                          { h: '85%', delay: '0.18s' },
+                          { h: '65%', delay: '0.36s' },
+                          { h: '100%', delay: '0.12s' },
+                          { h: '55%', delay: '0.45s' },
+                        ].map((bar, i) => (
+                          <span
+                            key={i}
+                            className="w-1 rounded-full bg-gradient-to-t from-purple-600 to-fuchsia-400 metric-eq-bar"
+                            style={{ height: bar.h, animationDelay: bar.delay }}
+                          />
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
           </section>
         )}
 

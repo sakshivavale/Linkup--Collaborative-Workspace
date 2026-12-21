@@ -10,9 +10,12 @@ import {
   ArrowRight,
   Key,
   RefreshCw,
-  Edit3
+  Edit3,
+  Link2,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../../lib/api';
+import { copyInviteLink } from '../../lib/inviteLink';
 import { EditRoomModal } from './EditRoomModal';
 
 interface RoomCardProps {
@@ -30,6 +33,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 }) => {
   const navigate = useNavigate();
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [currentJoinCode, setCurrentJoinCode] = useState<string | null>(room.joinCode);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [regenerated, setRegenerated] = useState(false);
@@ -50,9 +54,20 @@ export const RoomCard: React.FC<RoomCardProps> = ({
     e.stopPropagation();
     const codeToCopy = currentJoinCode || room.joinCode;
     if (codeToCopy) {
-      navigator.clipboard.writeText(codeToCopy);
+      navigator.clipboard?.writeText(codeToCopy).catch(() => {});
       setCopiedCode(true);
       setTimeout(() => setCopiedCode(false), 2000);
+    }
+  };
+
+  const handleCopyInviteLink = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const codeToCopy = currentJoinCode || room.joinCode;
+    if (!codeToCopy) return;
+    const ok = await copyInviteLink(codeToCopy);
+    if (ok) {
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2000);
     }
   };
 
@@ -102,10 +117,10 @@ export const RoomCard: React.FC<RoomCardProps> = ({
       id={`room-card-${room.id}`}
       data-testid="room-card"
       onClick={handleCardClick}
-      className={`glass-panel rounded-3xl p-6 transition-all duration-300 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
+      className={`glass-panel rounded-3xl p-6 transition-all duration-300 hover:-translate-y-1 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
         isLive
-          ? 'border-rose-400/40 dark:border-rose-500/40 shadow-lg shadow-rose-500/5 dark:shadow-rose-500/10 hover:border-rose-500'
-          : 'hover:border-indigo-400/50 dark:hover:border-indigo-500/50 hover:shadow-md'
+          ? 'border-rose-400/40 dark:border-rose-500/40 shadow-lg shadow-rose-500/5 dark:shadow-rose-500/10 hover:border-rose-500/80 hover:shadow-[0_0_24px_rgba(244,63,94,0.22)]'
+          : 'border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/60 dark:hover:border-indigo-500/60 hover:shadow-[0_0_24px_rgba(99,102,241,0.18)]'
       }`}
     >
       {/* Subtle background glow for live rooms */}
@@ -168,7 +183,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                 data-testid="join-button"
                 type="button"
                 onClick={handleJoinClick}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 active:scale-95 transition-all shadow-sm shadow-rose-600/30"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm shadow-rose-600/30 hover:shadow-[0_0_14px_rgba(244,63,94,0.45)] cursor-pointer"
                 title="Join active live session"
               >
                 <Video className="w-3.5 h-3.5" />
@@ -190,9 +205,38 @@ export const RoomCard: React.FC<RoomCardProps> = ({
 
         {/* Room Description */}
         {room.description && (
-          <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-slate-600 dark:text-slate-400 mb-3 line-clamp-2 leading-relaxed">
             {room.description}
           </p>
+        )}
+
+        {/* Guest Access Badge */}
+        {isHost && (
+          <div className="flex flex-wrap items-center gap-1.5 mb-2">
+            {room.allowGuests ? (
+              <>
+                <span
+                  data-testid="room-guest-badge"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30"
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Guests On</span>
+                </span>
+                {room.guestRequiresApproval !== false && (
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200/70 dark:border-amber-500/30">
+                    Approval Required
+                  </span>
+                )}
+              </>
+            ) : (
+              <span
+                data-testid="room-guest-badge"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700"
+              >
+                <span>Guests Off</span>
+              </span>
+            )}
+          </div>
         )}
       </div>
 
@@ -212,74 +256,94 @@ export const RoomCard: React.FC<RoomCardProps> = ({
           </div>
         </div>
 
-        {/* Footer actions: Join code (for host only — US-DASH-05) or created date (for students) */}
-        <div className="flex items-center justify-between gap-2">
+        {/* Footer actions: Join code + Copy Invite Link (for host only — US-DASH-05 & Issue #200) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {isHost && (currentJoinCode || room.joinCode) ? (
-            // US-DASH-05 & US-ROOM-04: Join code is displayed on room card for host with Copy & Regenerate options
-            <div
-              id={`join-code-section-${room.id}`}
-              data-testid="join-code-section"
-              className="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 rounded-xl px-2.5 py-1 text-xs"
-              title={`Room join code: ${currentJoinCode || room.joinCode}`}
-            >
-              <Key className="w-3 h-3 text-indigo-400 dark:text-indigo-500 shrink-0" />
-              <span
-                id={`join-code-display-${room.id}`}
-                data-testid="join-code-display"
-                className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-widest"
+            <div className="flex flex-wrap items-center gap-2">
+              {/* US-DASH-05 & US-ROOM-04: Join code is displayed on room card for host with Copy & Regenerate options */}
+              <div
+                id={`join-code-section-${room.id}`}
+                data-testid="join-code-section"
+                className="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 rounded-xl px-2.5 py-1 text-xs"
+                title={`Room join code: ${currentJoinCode || room.joinCode}`}
               >
-                {currentJoinCode || room.joinCode}
-              </span>
-              {/* US-DASH-05 AC-2: Copy-to-clipboard button */}
-              <div className="relative flex items-center">
-                <button
-                  id={`copy-join-code-btn-${room.id}`}
-                  data-testid="copy-join-code-btn"
-                  type="button"
-                  onClick={handleCopyJoinCode}
-                  className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90"
-                  title={copiedCode ? 'Copied!' : 'Copy join code to clipboard'}
-                  aria-label={`Copy join code ${currentJoinCode || room.joinCode}`}
+                <Key className="w-3 h-3 text-indigo-400 dark:text-indigo-500 shrink-0" />
+                <span
+                  id={`join-code-display-${room.id}`}
+                  data-testid="join-code-display"
+                  className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-widest"
                 >
-                  {copiedCode ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </button>
-                {copiedCode && (
-                  <span
-                    data-testid="copied-tooltip"
-                    className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-600 text-white whitespace-nowrap pointer-events-none shadow-md z-10"
+                  {currentJoinCode || room.joinCode}
+                </span>
+                {/* US-DASH-05 AC-2: Copy-to-clipboard button */}
+                <div className="relative flex items-center">
+                  <button
+                    id={`copy-join-code-btn-${room.id}`}
+                    data-testid="copy-join-code-btn"
+                    type="button"
+                    onClick={handleCopyJoinCode}
+                    className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90"
+                    title={copiedCode ? 'Copied!' : 'Copy join code to clipboard'}
+                    aria-label={`Copy join code ${currentJoinCode || room.joinCode}`}
                   >
-                    Copied!
-                  </span>
-                )}
+                    {copiedCode ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-500" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  {copiedCode && (
+                    <span
+                      data-testid="copied-tooltip"
+                      className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-600 text-white whitespace-nowrap pointer-events-none shadow-md z-10"
+                    >
+                      Copied!
+                    </span>
+                  )}
+                </div>
+
+                {/* US-ROOM-04 AC-1, AC-2, AC-3: Regenerate Code button */}
+                <div className="relative flex items-center">
+                  <button
+                    id={`regenerate-code-btn-${room.id}`}
+                    data-testid="regenerate-code-btn"
+                    type="button"
+                    onClick={handleRegenerateCode}
+                    disabled={isRegenerating}
+                    className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90 disabled:opacity-50 ml-0.5"
+                    title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
+                    aria-label={`Regenerate join code for ${room.name}`}
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin text-indigo-500' : ''}`} />
+                  </button>
+                  {regenerated && (
+                    <span
+                      data-testid="regenerated-tooltip"
+                      className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-10"
+                    >
+                      New Code!
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* US-ROOM-04 AC-1, AC-2, AC-3: Regenerate Code button */}
-              <div className="relative flex items-center">
-                <button
-                  id={`regenerate-code-btn-${room.id}`}
-                  data-testid="regenerate-code-btn"
-                  type="button"
-                  onClick={handleRegenerateCode}
-                  disabled={isRegenerating}
-                  className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90 disabled:opacity-50 ml-0.5"
-                  title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
-                  aria-label={`Regenerate join code for ${room.name}`}
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin text-indigo-500' : ''}`} />
-                </button>
-                {regenerated && (
-                  <span
-                    data-testid="regenerated-tooltip"
-                    className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-10"
-                  >
-                    New Code!
-                  </span>
+              {/* Issue #200: Visible Copy Invite Link button */}
+              <button
+                id={`copy-invite-link-btn-${room.id}`}
+                data-testid="copy-invite-link-btn"
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 transition-all active:scale-95 cursor-pointer"
+                title={`Copy shareable invite link for ${room.name}`}
+                aria-label={`Copy invite link for ${room.name}`}
+              >
+                {copiedInvite ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5 shrink-0" />
                 )}
-              </div>
+                <span>{copiedInvite ? 'Copied!' : 'Copy Invite Link'}</span>
+              </button>
             </div>
           ) : (
             // US-DASH-05 AC-3: Students see created date — no join code shown

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { saveAuthRedirect, getAuthRedirect, clearAuthRedirect } from '../../lib/guestSession';
 import { ThemeToggle } from '../../components/ui/ThemeToggle';
 import { Logo } from '../../components/ui/Logo';
 import { 
@@ -32,7 +33,12 @@ export const LoginPage: React.FC = () => {
 
   // Where to redirect after login (default to '/', respects ?redirect= query param for AC 2.2.2 or location.state?.from)
   const searchParams = new URLSearchParams(location.search);
-  const redirectParam = searchParams.get('redirect');
+  const redirectQuery = searchParams.get('redirect');
+  if (redirectQuery) {
+    saveAuthRedirect(redirectQuery);
+  }
+  const redirectParam = redirectQuery || getAuthRedirect();
+  const isJoinRedirect = Boolean(redirectParam && redirectParam.startsWith('/join/'));
   const fromState = (location.state as { from?: any })?.from;
   let from = redirectParam || '/';
 
@@ -70,7 +76,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
 
     try {
-      const { error: signInError } = await signIn(trimmedEmail, password);
+      const { error: signInError, isAdmin: isSignedInAdmin } = await signIn(trimmedEmail, password);
 
       if (signInError) {
         // Acceptance Criteria: Incorrect credentials show: "Incorrect email or password."
@@ -95,8 +101,13 @@ export const LoginPage: React.FC = () => {
       }
 
       // Successful login -> Redirect to requested page or Dashboard / Admin (AC 1.1.3)
-      const isAdminLogin = trimmedEmail.toLowerCase() === 'support@gmail.com';
+      const cleanEmail = trimmedEmail.toLowerCase();
+      const isAdminLogin =
+        Boolean(isSignedInAdmin) ||
+        cleanEmail === 'support@gmail.com' ||
+        cleanEmail === 'sakshivavale9@gmail.com';
       const destination = from === '/' && isAdminLogin ? '/admin' : from;
+      clearAuthRedirect();
       navigate(destination, { replace: true });
     } catch (err: any) {
       const msg = err?.message?.toLowerCase() || '';
@@ -138,6 +149,15 @@ export const LoginPage: React.FC = () => {
 
         {/* Card */}
         <div className="glass-panel rounded-2xl p-6 sm:p-8 shadow-xl">
+          {isJoinRedirect && (
+            <div
+              role="status"
+              data-testid="join-auth-banner"
+              className="mb-5 p-3.5 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold text-center"
+            >
+              Sign in or create an account to join.
+            </div>
+          )}
           {/* Success Alert (e.g. from password reset) */}
           {successMessage && (
             <div 
@@ -200,7 +220,7 @@ export const LoginPage: React.FC = () => {
                     setEmail(e.target.value);
                     if (error) setError(null);
                   }}
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none bg-inputBg border border-inputBorder focus:border-primary focus:ring-primary/20"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none bg-white text-slate-900 placeholder:text-slate-400 border border-inputBorder focus:border-primary focus:ring-primary/20"
                 />
               </div>
             </div>
@@ -240,7 +260,7 @@ export const LoginPage: React.FC = () => {
                     setPassword(e.target.value);
                     if (error) setError(null);
                   }}
-                  className="w-full pl-10 pr-11 py-2.5 rounded-xl text-sm outline-none bg-inputBg border border-inputBorder focus:border-primary focus:ring-primary/20"
+                  className="w-full pl-10 pr-11 py-2.5 rounded-xl text-sm outline-none bg-white text-slate-900 placeholder:text-slate-400 border border-inputBorder focus:border-primary focus:ring-primary/20"
                 />
                 <button
                   type="button"
@@ -279,7 +299,7 @@ export const LoginPage: React.FC = () => {
           <div className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-center text-xs brand-subtext">
             Don't have an account yet?{' '}
             <Link 
-              to="/signup" 
+              to={redirectParam ? `/signup?redirect=${encodeURIComponent(redirectParam)}` : '/signup'}
               className="font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors underline underline-offset-4"
             >
               Sign up
