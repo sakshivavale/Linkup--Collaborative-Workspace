@@ -50,10 +50,6 @@ export const getPermissionToggleId = (idKey: string, memberId: string) => {
   }
 };
 
-interface PeoplePanelProps {
-  room: RoomSummary;
-}
-
 type PanelMember = {
   id: string;
   userId?: string;
@@ -62,13 +58,19 @@ type PanelMember = {
   memberRole: 'host' | 'participant';
   isSelf: boolean;
 };
+interface PeoplePanelProps {
+  room: RoomSummary;
+  onRoomUpdated?: (room: RoomSummary) => void;
+  currentJoinCode?: string | null;
+  onJoinCodeRegenerated?: (newCode: string) => void;
+}
 
 export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
+  const { user, fullName: authFullName, role } = useAuth();
   const navigate = useNavigate();
-  const { fullName, role, user } = useAuth();
-  const currentUserId = user?.id ?? 'self';
-  const effectiveRole = role ?? 'student';
-
+  const currentUserId = user?.id;
+  const fullName = authFullName || 'Anonymous';
+  const effectiveRole: UserRole = role ?? 'student';
   // US-PERM-06: Mute All state (host only)
   const [isMutingAll, setIsMutingAll] = useState(false);
   const [muteAllSuccess, setMuteAllSuccess] = useState(false);
