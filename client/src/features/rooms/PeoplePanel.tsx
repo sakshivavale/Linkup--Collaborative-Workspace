@@ -53,8 +53,6 @@ export const getPermissionToggleId = (idKey: string, memberId: string) => {
   }
 };
 
-
-
 type PanelMember = {
   id: string;
   userId?: string;
@@ -83,8 +81,6 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
 
   // US-ROOM-02: Real-time presence state
   const [presenceList, setPresenceList] = useState<PresenceEntry[]>(() => room.presence || []);
-
-
 
   const [members, setMembers] = useState<PanelMember[]>(() => {
     const selfMember: PanelMember = {

@@ -109,6 +109,15 @@ export const requireMember: RequestHandler = async (
     });
   }
 
+  if (isGuestUser(user)) {
+    return res.status(403).json({
+      error: {
+        code: 'HOST_ONLY',
+        message: 'Only the room host can perform this action',
+      },
+    });
+  }
+
   // AC 3.4.3: Account Suspension
   if (user.isSuspended || user.status === 'SUSPENDED' || isUserSuspended(user.id)) {
     return res.status(403).json({
