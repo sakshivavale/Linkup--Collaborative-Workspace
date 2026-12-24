@@ -1100,16 +1100,7 @@ export const RoomPage: React.FC = () => {
             {/* Sidebar panel content */}
             <div className="flex-1 overflow-hidden min-h-0">
               {sideTab === 'chat' && <ChatPanel roomId={roomId!} disabled={isReconnecting} />}
-              {sideTab === 'people' && (
-                <PeoplePanel 
-                  room={room} 
-                  currentJoinCode={currentJoinCode}
-                  onJoinCodeRegenerated={(newCode: string) => {
-                    setCurrentJoinCode(newCode);
-                    if (room) room.joinCode = newCode;
-                  }}
-                />
-              )}
+              {sideTab === 'people' && <PeoplePanel room={room} />}
             </div>
           </aside>
         )}

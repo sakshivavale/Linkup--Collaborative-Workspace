@@ -32,6 +32,7 @@ import {
   admitGuestToRoom,
   addWaitingGuest,
   getWaitingGuestStatus,
+  getAdmittedGuestRecord,
   getWaitingGuestsForRoom,
   admitWaitingGuest,
   denyWaitingGuest,
@@ -1621,6 +1622,7 @@ app.get('/api/rooms/:roomCode/guest-status/:guestId', async (req: Request, res: 
         error: { code: 'NOT_FOUND', message: 'Guest request not found' },
       });
     }
+    const admittedRecord = record.status === 'admitted' ? getAdmittedGuestRecord(preview.roomId, record.guestId) : null;
     return res.status(200).json({
       status: record.status,
       roomId: preview.roomId,
@@ -1628,6 +1630,7 @@ app.get('/api/rooms/:roomCode/guest-status/:guestId', async (req: Request, res: 
       guestId: record.guestId,
       displayName: record.displayName,
       token: record.status === 'admitted' ? record.token : undefined,
+      permissions: admittedRecord?.permissions,
     });
   } catch (err: any) {
     if (err?.code === 'ROOM_NOT_FOUND' || err?.status === 404) {

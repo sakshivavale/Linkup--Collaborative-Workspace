@@ -188,11 +188,11 @@ export const DashboardPage: React.FC = () => {
   };
 
   // US-DASH-03: Room created callback - immediately update room card on dashboard (Acceptance Criterion 5)
+  // Keep CreateRoomModal open so the host can copy the shareable invite link right after creation.
   const handleRoomCreated = (newRoom: Room) => {
     setRooms((prev) => [newRoom, ...prev]);
-    setIsCreateRoomModalOpen(false);
     setSuccessNotification(
-      `Room "${newRoom.name}" created successfully! Join Code: ${newRoom.joinCode}`
+      `Room "${newRoom.name}" created! Code: ${newRoom.joinCode} — use Copy Invite Link to share.`
     );
     setTimeout(() => setSuccessNotification(null), 6000);
   };
