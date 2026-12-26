@@ -551,10 +551,10 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
               key={member.id}
               id={`member-row-${memberId}`}
               data-testid={`member-row-${memberId}`}
-              className="flex flex-col gap-1.5 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors border border-slate-100/80 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/30"
+              className="flex flex-col gap-1.5 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors border border-slate-100/80 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/30 w-full overflow-hidden"
             >
               {/* Member header row */}
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5 w-full">
                 {/* Avatar with Online/Offline indicator dot (US-ROOM-02 AC-1, AC-2, US-PERM-01 AC-1) */}
                 <div className="relative shrink-0">
                   <div
@@ -578,21 +578,17 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                 </div>
 
                 {/* Name and role badges */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span
-                      id={`member-name-${memberId}`}
-                      data-testid={`member-name-${memberId}`}
-                      className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate"
-                    >
-                      {member.name}
-                    </span>
-                    {member.isSelf && (
-                      <span className="text-[10px] text-slate-400 font-normal shrink-0">(you)</span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <span
+                  id={`member-name-${memberId}`}
+                  data-testid={`member-name-${memberId}`}
+                  className="text-xs font-semibold text-slate-800 dark:text-slate-200 break-words min-w-0"
+                >
+                  {member.name}
+                </span>
+                {member.isSelf && (
+                  <span className="text-[10px] text-slate-400 font-normal shrink-0">(you)</span>
+                )}
+                <div className="contents">
                     {/* Role badge (Teacher / Guest / Student) */}
                     {(member.role || '').toLowerCase() === 'teacher' ? (
                       <span
@@ -658,7 +654,6 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                         <span>✋ Hand raised</span>
                       </span>
                     )}
-                  </div>
                 </div>
 
                 {/* US-PERM-07 AC-3: Host "Grant Mic" button next to hand icon */}
@@ -712,9 +707,9 @@ export const PeoplePanel: React.FC<PeoplePanelProps> = ({ room }) => {
                 <div
                   id={`member-permissions-${memberId}`}
                   data-testid={`member-permissions-${memberId}`}
-                  className="mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between gap-1"
+                  className="mt-1 pt-1.5 border-t border-slate-100 dark:border-slate-800/60"
                 >
-                  <div className="flex items-center gap-1 w-full justify-between">
+                  <div className="grid grid-cols-2 gap-2 w-full">
                     {PERMISSION_CONFIG.map(({ key, label, idKey, Icon }) => {
                       // Host's own row shows all toggles permanently enabled and locked (AC-2)
                       const defaultFallback = key !== 'canScreen' && key !== 'canWhiteboard';
