@@ -15,13 +15,33 @@ import {
   CornerDownLeft,
 } from 'lucide-react';
 import { useAiAssistant } from '../../context/AiAssistantContext';
+import { parseQuizContent, QuizCard } from './QuizCard';
 
-const QUICK_PROMPTS = [
-  'Explain this code',
-  'Find potential bugs',
-  'How to optimize this?',
-  'Add helpful comments',
-];
+const QUIZ_JSON_PROMPT =
+  'Return JSON only. No markdown, no code fences, and no extra text. Use this exact shape: {"type":"quiz","questions":[{"q":"","options":["","","",""],"ans":0,"why":""}]}. Create 3 questions. Each question needs 4 options. "ans" is the index of the correct option (0-3). "why" is one short sentence.';
+
+const QUICK_ACTIONS = [
+  {
+    id: 'explain-code',
+    label: 'Explain Code',
+    needsCode: true,
+    prompt:
+      'Explain this code in simple, everyday language. Say what it does, why it is written this way, and call out the important parts. Keep it short.',
+  },
+  {
+    id: 'find-bugs',
+    label: 'Find Bugs',
+    needsCode: true,
+    prompt:
+      'Look at this code and spot bugs, edge cases, and logic mistakes. For each issue, say what is wrong and how to fix it. Keep it short.',
+  },
+  {
+    id: 'generate-quiz',
+    label: 'Generate Quiz',
+    needsCode: false,
+    prompt: '',
+  },
+] as const;
 
 export const AiDrawer: React.FC = () => {
   const {
@@ -37,9 +57,13 @@ export const AiDrawer: React.FC = () => {
   const [inputPrompt, setInputPrompt] = useState('');
   const [includeCode, setIncludeCode] = useState(true);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [quizComposerOpen, setQuizComposerOpen] = useState(false);
+  const [quizTopic, setQuizTopic] = useState('');
+  const [quizTopicError, setQuizTopicError] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const quizTopicRef = useRef<HTMLInputElement>(null);
 
   // Auto-scroll to latest message
   useEffect(() => {
@@ -67,13 +91,54 @@ export const AiDrawer: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, setIsOpen]);
 
+  const snippetToSend = activeCodeSnippet?.trim() ? activeCodeSnippet : undefined;
+
   const handleSend = async () => {
     if (!inputPrompt.trim() || isLoading) return;
     const promptToSend = inputPrompt;
-    const codeContextToSend = includeCode && activeCodeSnippet ? activeCodeSnippet : undefined;
+    const codeContextToSend = includeCode ? snippetToSend : undefined;
 
     setInputPrompt('');
     await sendMessage(promptToSend, codeContextToSend);
+  };
+
+  const handleQuickAction = async (action: (typeof QUICK_ACTIONS)[number]) => {
+    if (isLoading) return;
+    if (action.id === 'generate-quiz') {
+      setQuizComposerOpen(true);
+      setQuizTopicError(null);
+      setTimeout(() => quizTopicRef.current?.focus(), 0);
+      return;
+    }
+    if (action.needsCode && !snippetToSend) return;
+    await sendMessage(action.prompt, snippetToSend);
+  };
+
+  const cancelQuiz = () => {
+    setQuizComposerOpen(false);
+    setQuizTopic('');
+    setQuizTopicError(null);
+  };
+
+  const startQuiz = async () => {
+    if (isLoading) return;
+    const topic = quizTopic.trim();
+    if (!topic && !snippetToSend) {
+      setQuizTopicError('Enter a topic, or open code in the editor.');
+      return;
+    }
+
+    const displayContent = topic
+      ? `Generate a quiz on: ${topic}`
+      : 'Generate a quiz on the active code';
+    const apiPrompt = topic
+      ? `${QUIZ_JSON_PROMPT} The quiz topic is: ${topic}.`
+      : `${QUIZ_JSON_PROMPT} Base every question on the code in the workspace context.`;
+
+    setQuizComposerOpen(false);
+    setQuizTopic('');
+    setQuizTopicError(null);
+    await sendMessage(apiPrompt, topic ? undefined : snippetToSend, displayContent);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -147,6 +212,7 @@ export const AiDrawer: React.FC = () => {
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 no-scrollbar">
         {messages.map((msg, index) => {
           const isUser = msg.role === 'user';
+          const quiz = isUser ? null : parseQuizContent(msg.content);
           return (
             <div
               key={msg.id || index}
@@ -165,10 +231,12 @@ export const AiDrawer: React.FC = () => {
 
               {/* Message Bubble */}
               <div
-                className={`max-w-[85%] px-4 py-3 text-xs leading-relaxed transition-all ${
-                  isUser
-                    ? 'rounded-2xl rounded-tr-sm bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/20'
-                    : 'rounded-2xl rounded-tl-sm bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/50 text-slate-800 dark:text-slate-100 backdrop-blur-xs shadow-sm'
+                className={`text-xs leading-relaxed transition-all ${
+                  quiz
+                    ? 'max-w-[95%] w-full'
+                    : isUser
+                      ? 'max-w-[85%] px-4 py-3 rounded-2xl rounded-tr-sm bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md shadow-indigo-500/20'
+                      : 'max-w-[85%] px-4 py-3 rounded-2xl rounded-tl-sm bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/50 text-slate-800 dark:text-slate-100 backdrop-blur-xs shadow-sm'
                 }`}
               >
                 {/* Code Attachment Badge inside User Bubble */}
@@ -179,7 +247,9 @@ export const AiDrawer: React.FC = () => {
                   </div>
                 )}
 
-                {/* Markdown Formatted Body */}
+                {quiz ? (
+                  <QuizCard quiz={quiz} />
+                ) : (
                 <div className={`prose prose-xs dark:prose-invert max-w-none ${isUser ? 'text-white' : ''}`}>
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
@@ -234,6 +304,7 @@ export const AiDrawer: React.FC = () => {
                     {msg.content}
                   </ReactMarkdown>
                 </div>
+                )}
 
                 <div
                   className={`mt-1.5 text-[9px] text-right font-medium ${
@@ -263,21 +334,77 @@ export const AiDrawer: React.FC = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* ── 3. Quick Action Chips ── */}
-      <div className="px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
-        {QUICK_PROMPTS.map((prompt) => (
-          <button
-            key={prompt}
-            type="button"
-            onClick={() => {
-              setInputPrompt(prompt);
-              textareaRef.current?.focus();
+      {quizComposerOpen && (
+        <form
+          className="mx-4 mt-2 rounded-2xl border border-indigo-400/30 bg-white/80 dark:bg-[#12182b]/90 px-3 py-2.5 shadow-md shadow-indigo-950/20"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void startQuiz();
+          }}
+        >
+          <label htmlFor="ai-quiz-topic" className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+            Enter quiz topic (or leave blank for current code)
+          </label>
+          <input
+            ref={quizTopicRef}
+            id="ai-quiz-topic"
+            type="text"
+            value={quizTopic}
+            onChange={(e) => {
+              setQuizTopic(e.target.value);
+              if (quizTopicError) setQuizTopicError(null);
             }}
-            className="shrink-0 text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200/80 dark:border-white/10 hover:border-indigo-400/50 dark:hover:border-indigo-500/50 hover:shadow-[0_0_12px_rgba(99,102,241,0.25)] active:scale-95 transition-all duration-200 cursor-pointer"
-          >
-            {prompt}
-          </button>
-        ))}
+            disabled={isLoading}
+            placeholder="e.g. recursion, arrays, this function"
+            className="mt-1.5 w-full rounded-xl border border-slate-200/80 dark:border-white/10 bg-white/90 dark:bg-slate-950/60 px-3 py-1.5 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/30"
+          />
+          {quizTopicError && (
+            <p className="mt-1.5 text-[11px] font-medium text-rose-500">{quizTopicError}</p>
+          )}
+          <div className="mt-2 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={cancelQuiz}
+              disabled={isLoading}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-all cursor-pointer disabled:opacity-40"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-white bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 active:scale-95 shadow-sm shadow-indigo-500/30 transition-all cursor-pointer disabled:opacity-40"
+            >
+              Start Quiz
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ── 3. Quick Action Pills ── */}
+      <div className="px-4 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar">
+        {QUICK_ACTIONS.map((action) => {
+          const missingCode = action.needsCode && !snippetToSend;
+          return (
+            <button
+              key={action.id}
+              type="button"
+              id={`ai-quick-${action.id}`}
+              disabled={isLoading || missingCode}
+              onClick={() => handleQuickAction(action)}
+              title={
+                action.id === 'generate-quiz'
+                  ? 'Choose a topic, or use the current code'
+                  : missingCode
+                    ? 'Open code in the editor first'
+                    : 'Sends the current editor code'
+              }
+              className="shrink-0 text-[11px] font-medium px-3.5 py-1.5 rounded-full bg-white/80 dark:bg-slate-800/60 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200/80 dark:border-white/10 hover:border-indigo-400/50 dark:hover:border-indigo-500/50 hover:shadow-[0_0_12px_rgba(99,102,241,0.25)] active:scale-95 transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:shadow-none"
+            >
+              {action.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* ── 4. Floating Capsule Input Bar ── */}
