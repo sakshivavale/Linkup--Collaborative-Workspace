@@ -896,9 +896,11 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           setInternalInCall(false);
           return;
         }
+        // Only mark ourselves as in-call after the server confirms live:joined,
+        // otherwise presence never flips inLive and no peer tiles are rendered.
+        if (onJoinCall) onJoinCall();
+        setInternalInCall(true);
       });
-      if (onJoinCall) onJoinCall();
-      setInternalInCall(true);
     }
   };
 
@@ -908,7 +910,10 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     mediaDevices.audioInputs.find((d) => d.deviceId === mediaDevices.selectedAudioInput)?.label || 'Microphone';
 
   return (
-    <div className="flex flex-col items-center justify-center h-full gap-6 py-6">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
+      {/* Scrollable content area — keeps the control bar pinned and always visible */}
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+        <div className="m-auto flex w-full max-w-5xl flex-col items-center gap-6 px-4 py-6">
       {/* Session indicator */}
       <div
         id="live-session-indicator"
@@ -1176,8 +1181,11 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         </div>
       )}
 
-      {/* ── Controls bar (US-ROOM-01, US-LIVE-04, US-LIVE-06, US-LIVE-07, US-LIVE-08) ── */}
-      <div className="flex items-center gap-2 sm:gap-3">
+        </div>
+      </div>
+
+      {/* ── Controls bar (US-ROOM-01, US-LIVE-04, US-LIVE-06, US-LIVE-07, US-LIVE-08) — dedicated bottom row, never overlaps tiles ── */}
+      <div className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 sm:gap-2">
         {/* Microphone Toggle & Quick Switch Menu */}
         <div className="relative inline-flex items-center">
           <button
@@ -1198,7 +1206,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
                 ? 'Mute microphone'
                 : 'Unmute microphone'
             }
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+            className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               isControlsDisabled || (!isHost && myPermissions?.canMic === false)
                 ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400'
                 : micOn
@@ -1243,7 +1251,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
                 ? 'Turn off camera'
                 : 'Turn on camera'
             }
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+            className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               isControlsDisabled || (!isHost && myPermissions?.canCamera === false)
                 ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400'
                 : camOn
@@ -1278,7 +1286,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
             disabled={screenShareDisabled || isControlsDisabled}
             aria-disabled={screenShareDisabled || isControlsDisabled}
             title={screenShareTooltip}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+            className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               isControlsDisabled
                 ? 'bg-slate-100 dark:bg-slate-900/80 text-slate-400 dark:text-slate-600 border border-slate-200 dark:border-slate-800 cursor-not-allowed opacity-50'
                 : isSelfSharing
@@ -1318,7 +1326,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           onClick={() => setIsDevicePickerOpen(true)}
           title={isControlsDisabled ? 'Reconnecting...' : 'Media Device Settings: Switch Microphone & Camera'}
           aria-label="Media Device Settings"
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+          className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
             isControlsDisabled
               ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400'
               : 'bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-indigo-600 dark:hover:text-indigo-400 focus:ring-indigo-400 cursor-pointer active:scale-95'
@@ -1343,7 +1351,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           }
           aria-label={isHandRaised ? 'Lower hand' : 'Raise hand'}
           aria-pressed={isHandRaised}
-          className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+          className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
             isControlsDisabled
               ? 'opacity-50 cursor-not-allowed bg-slate-200 dark:bg-slate-800 text-slate-400'
               : isHandRaised
@@ -1363,7 +1371,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
             onClick={handleToggleCall}
             title={isControlsDisabled ? 'Reconnecting...' : 'Leave call'}
             aria-label="Leave call"
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 ${
+            className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 ${
               isControlsDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'
             }`}
           >
@@ -1383,7 +1391,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
                 : 'Join Live'
             }
             aria-label={!activeSessionId ? 'Waiting for the teacher to start the session.' : 'Join Live'}
-            className={`w-12 h-12 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+            className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center transition-all shadow-lg focus:outline-none focus:ring-2 focus:ring-offset-2 ${
               !activeSessionId
                 ? 'bg-slate-300 dark:bg-slate-800 text-slate-400 dark:text-slate-600 cursor-not-allowed opacity-60'
                 : 'bg-emerald-600 hover:bg-emerald-700 text-white focus:ring-emerald-500 cursor-pointer active:scale-95'
@@ -1397,7 +1405,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
       <p
         id="live-tab-session-status-text"
         data-testid="live-tab-session-status-text"
-        className="text-xs text-slate-400 dark:text-slate-500 text-center max-w-xs"
+        className="shrink-0 px-4 pb-3 text-xs text-slate-400 dark:text-slate-500 text-center max-w-xs"
       >
         {activeSessionId
           ? 'Audio continues when you switch tabs — you will stay connected to the live call.'
