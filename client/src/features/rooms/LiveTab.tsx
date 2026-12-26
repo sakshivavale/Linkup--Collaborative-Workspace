@@ -902,9 +902,11 @@ export const LiveTab: React.FC<LiveTabProps> = ({
           setInternalInCall(false);
           return;
         }
+        // Only mark ourselves as in-call after the server confirms live:joined,
+        // otherwise presence never flips inLive and no peer tiles are rendered.
+        if (onJoinCall) onJoinCall();
+        setInternalInCall(true);
       });
-      if (onJoinCall) onJoinCall();
-      setInternalInCall(true);
     }
   };
 
@@ -914,7 +916,10 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     mediaDevices.audioInputs.find((d) => d.deviceId === mediaDevices.selectedAudioInput)?.label || 'Microphone';
 
   return (
-    <div className="relative flex flex-col items-center justify-center h-full gap-6 py-6 pb-28">
+    <div className="relative flex h-full min-h-0 w-full flex-col">
+      {/* Scrollable content area — keeps the control bar pinned and always visible */}
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto">
+        <div className="m-auto flex w-full max-w-5xl flex-col items-center gap-6 px-4 py-6">
       {/* Session indicator */}
       <div
         id="live-session-indicator"
@@ -1146,12 +1151,14 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         </div>
       )}
 
-      {/* ── Controls bar (US-ROOM-01, US-LIVE-04, US-LIVE-06, US-LIVE-07, US-LIVE-08) ── */}
-      <div className="absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-col items-center gap-2">
-        <div
-          id="room-live-controls"
-          className="flex items-center gap-2 rounded-full border border-white/10 bg-[#202124]/95 px-3 py-2 shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md"
-        >
+        </div>
+      </div>
+
+      {/* ── Controls bar (US-ROOM-01, US-LIVE-04, US-LIVE-06, US-LIVE-07, US-LIVE-08) — dedicated bottom row, never overlaps tiles ── */}
+      <div
+        id="room-live-controls"
+        className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-full border border-white/10 bg-[#202124]/95 px-2.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md sm:gap-2"
+      >
         {/* Microphone Toggle & Quick Switch Menu */}
         <div className="inline-flex items-stretch overflow-hidden rounded-full">
           <button
@@ -1349,7 +1356,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
             onClick={handleToggleCall}
             title={isControlsDisabled ? 'Reconnecting...' : isHost ? 'End session for everyone' : 'Leave call'}
             aria-label={isHost ? 'End session for everyone' : 'Leave call'}
-            className={`ml-1 flex h-11 min-w-[4.5rem] items-center justify-center rounded-full bg-[#ea4335] px-5 text-white transition-colors hover:bg-[#d93025] focus:outline-none ${
+            className={`ml-1 flex h-10 min-w-[4.5rem] items-center justify-center rounded-full bg-[#ea4335] px-5 text-white transition-colors hover:bg-[#d93025] focus:outline-none sm:h-11 ${
               isControlsDisabled ? 'pointer-events-none cursor-not-allowed opacity-50' : 'cursor-pointer'
             }`}
           >
@@ -1369,7 +1376,7 @@ export const LiveTab: React.FC<LiveTabProps> = ({
                 : 'Join Live'
             }
             aria-label={!activeSessionId ? 'Waiting for the teacher to start the session.' : 'Join Live'}
-            className={`ml-1 flex h-11 min-w-[4.5rem] items-center justify-center rounded-full px-5 text-white transition-colors focus:outline-none ${
+            className={`ml-1 flex h-10 min-w-[4.5rem] items-center justify-center rounded-full px-5 text-white transition-colors focus:outline-none sm:h-11 ${
               !activeSessionId
                 ? 'cursor-not-allowed bg-[#3c4043] text-slate-500 opacity-60'
                 : 'cursor-pointer bg-emerald-600 hover:bg-emerald-700 active:scale-95'
@@ -1380,16 +1387,15 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         )}
         </div>
 
-        <p
-          id="live-tab-session-status-text"
-          data-testid="live-tab-session-status-text"
-          className="text-xs text-slate-400 dark:text-slate-500 text-center max-w-xs"
-        >
-          {activeSessionId
-            ? 'Audio continues when you switch tabs — you will stay connected to the live call.'
-            : 'Waiting for the teacher to start the session.'}
-        </p>
-      </div>
+      <p
+        id="live-tab-session-status-text"
+        data-testid="live-tab-session-status-text"
+        className="shrink-0 px-4 pb-3 text-xs text-slate-400 dark:text-slate-500 text-center max-w-xs"
+      >
+        {activeSessionId
+          ? 'Audio continues when you switch tabs — you will stay connected to the live call.'
+          : 'Waiting for the teacher to start the session.'}
+      </p>
 
       {/* ── US-LIVE-08 Device Picker Modal ── */}
       <DevicePickerModal

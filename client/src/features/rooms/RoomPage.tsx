@@ -96,6 +96,12 @@ export const RoomPage: React.FC = () => {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
+  // Auto-end idle session: ends the live session after 2 minutes with <=1 participant in the call
+  const [idleEndNotice, setIdleEndNotice] = useState(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const IDLE_SESSION_TIMEOUT_MS = 2 * 60 * 1000;
+
   // AI Teaching Assistant Agent integration (FEAT-AI-01)
   const { toggleDrawer, isOpen: isAiDrawerOpen, setActiveCodeSnippet } = useAiAssistant();
 
@@ -238,6 +244,62 @@ export const RoomPage: React.FC = () => {
       setIsEndingSession(false);
     }
   };
+
+  // Keep a ref to the latest end-session handler so the idle timer never calls a stale closure
+  const handleEndSessionRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    handleEndSessionRef.current = handleEndSession;
+  });
+
+  // Count distinct users currently in the live call (presence.inLive), including self when in call
+  // but not yet reflected in presence.
+  const liveCallCount = (() => {
+    const ids = new Set<string>();
+    for (const p of room?.presence ?? []) {
+      if (p && p.inLive && p.userId) ids.add(p.userId);
+    }
+    if (isInCall && currentUserId && !ids.has(currentUserId)) {
+      ids.add(currentUserId);
+    }
+    return ids.size;
+  })();
+
+  // Auto-end idle timer: while the session is active and <=1 participant is in the call,
+  // start a 2-minute countdown; any additional participant cancels/resets it immediately.
+  useEffect(() => {
+    if (!activeSession || !room || room.myRole !== 'host' || liveCallCount > 1) {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      return;
+    }
+
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null;
+      handleEndSessionRef.current();
+      setIdleEndNotice(true);
+      if (idleNoticeTimerRef.current) clearTimeout(idleNoticeTimerRef.current);
+      idleNoticeTimerRef.current = setTimeout(() => setIdleEndNotice(false), 4000);
+    }, IDLE_SESSION_TIMEOUT_MS);
+
+    return () => {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- room object identity changes often; only role matters here
+  }, [activeSession, liveCallCount, room?.myRole, roomId]);
+
+  // Ensure no timer leaks after unmount
+  useEffect(
+    () => () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (idleNoticeTimerRef.current) clearTimeout(idleNoticeTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     if (room?.joinCode) {
@@ -588,6 +650,19 @@ export const RoomPage: React.FC = () => {
           <RefreshCw className="w-4 h-4 animate-spin text-slate-950 shrink-0" />
           <span>Reconnecting... Network connection dropped. Real-time features are temporarily unavailable.</span>
         </aside>
+      )}
+
+      {/* Auto-end idle session notice */}
+      {idleEndNotice && (
+        <div
+          id="room-idle-end-notice"
+          data-testid="room-idle-end-notice"
+          role="status"
+          className="shrink-0 bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 z-10 animate-fade-in"
+        >
+          <Info className="w-4 h-4 text-emerald-500 shrink-0" />
+          <span>Session ended automatically after 2 minutes of inactivity.</span>
+        </div>
       )}
 
       {/* ── Room Header ─────────────────────────────────────────────────────── */}
