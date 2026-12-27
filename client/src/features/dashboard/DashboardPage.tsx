@@ -203,7 +203,7 @@ export const DashboardPage: React.FC = () => {
   }
 
   return (
-    <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <main className="dashboard-scope flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-8 dark:bg-[#0B0F1A]">
       <style>{`
         @keyframes dashboardFadeInUp {
           from { opacity: 0; transform: translateY(14px); }
@@ -218,6 +218,21 @@ export const DashboardPage: React.FC = () => {
         }
         .dashboard-float {
           animation: dashboardFloat 5s ease-in-out infinite;
+        }
+        .dark .dashboard-scope .glass-panel {
+          background: rgba(17, 24, 39, 0.88);
+          border-color: rgba(255, 255, 255, 0.10);
+        }
+        html:not(.dark) .dashboard-scope {
+          background-color: #FFF7FA;
+        }
+        html:not(.dark) .dashboard-scope .glass-panel {
+          background: #FFFFFF;
+          border-color: rgba(255, 159, 199, 0.5);
+          box-shadow: 0 10px 30px -12px rgba(250, 105, 158, 0.18);
+        }
+        html:not(.dark) .dashboard-scope .welcome-banner {
+          background: #FFE7F0;
         }
       `}</style>
       {/* Teacher Pending Approval Banner */}
@@ -234,7 +249,7 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                    <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-white">
                       Teacher Application Under Review
                     </h2>
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300/60 dark:border-amber-500/30">
@@ -242,7 +257,7 @@ export const DashboardPage: React.FC = () => {
                       STATUS: PENDING_TEACHER
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-2xl leading-relaxed">
+                  <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] mt-1 max-w-2xl leading-relaxed">
                     <strong>Your teacher account has been created and is currently awaiting administrator verification.</strong> While pending, you have full student access to join and collaborate in rooms. Room Creation and Host Controls will automatically unlock once approved.
                   </p>
                 </div>
@@ -276,25 +291,25 @@ export const DashboardPage: React.FC = () => {
         )}
 
       {/* Welcome Banner */}
-      <div className="dashboard-fade-in-up group glass-panel rounded-3xl p-6 sm:p-8 mb-8 relative overflow-hidden border border-slate-200/80 dark:border-slate-800/80 transition-all duration-300 hover:border-indigo-400/50 dark:hover:border-indigo-500/40 hover:shadow-[0_0_28px_rgba(99,102,241,0.16)]">
+      <div className="dashboard-fade-in-up group glass-panel welcome-banner rounded-3xl p-6 sm:p-8 mb-8 relative overflow-hidden border border-slate-200/80 dark:border-white/10 transition-all duration-300 hover:border-[#FA699E]/60 dark:hover:border-white/20 hover:shadow-[0_0_28px_rgba(250,105,158,0.22)] dark:hover:shadow-[0_0_28px_rgba(255,255,255,0.06)]">
         <div className="relative z-10 max-w-2xl">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111827] dark:text-white tracking-tight">
               Welcome back, {fullName}!
             </h1>
             <button
               id="dashboard-edit-profile-btn"
               type="button"
               onClick={() => setIsProfileModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 dark:bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-500/20 hover:bg-indigo-100 dark:hover:bg-indigo-500/20 hover:scale-105 transition-all duration-200 shadow-sm cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#FA699E]/10 text-[#BE185D] border border-[#FF9FC7] hover:bg-[#FF9FC7]/50 hover:scale-105 transition-all duration-200 shadow-sm cursor-pointer"
               title="Edit Profile Display Name"
             >
               <Edit3 className="w-3.5 h-3.5" />
               <span>Edit Name</span>
             </button>
           </div>
-          <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            You are signed in as a <span className="font-semibold text-indigo-600 dark:text-indigo-300 capitalize">{role}</span>. 
+          <p className="mt-2 text-sm text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
+            You are signed in as a <span className="font-semibold text-[#FA699E] dark:text-[#ABD2FA] capitalize">{role}</span>. 
             {isTeacher 
               ? ' You have full host controls to create classroom rooms and grant per-student permissions for media, code, and whiteboard.' 
               : ' You can join interactive classrooms with a 6-character room code to collaborate with your teachers and peers.'}
@@ -303,8 +318,8 @@ export const DashboardPage: React.FC = () => {
 
         <div className="dashboard-float absolute right-0 top-0 bottom-0 w-1/3 opacity-10 dark:opacity-10 pointer-events-none flex items-center justify-center">
           {isTeacher 
-            ? <GraduationCap className="w-64 h-64 text-indigo-600 dark:text-indigo-400" /> 
-            : <BookOpen className="w-64 h-64 text-emerald-600 dark:text-emerald-400" />}
+            ? <GraduationCap className="w-64 h-64 text-[#FA699E] dark:text-[#7692FF]" /> 
+            : <BookOpen className="w-64 h-64 text-[#FA699E] dark:text-[#7692FF]" />}
         </div>
       </div>
 
@@ -315,19 +330,19 @@ export const DashboardPage: React.FC = () => {
             id="create-room-action-card"
             data-testid="create-room-action-card"
             onClick={() => setIsCreateRoomModalOpen(true)}
-            className="glass-panel p-6 sm:p-7 rounded-3xl border border-slate-200/80 dark:border-slate-800/80 hover:-translate-y-1 hover:border-indigo-500/60 dark:hover:border-indigo-400/60 hover:shadow-[0_0_26px_rgba(99,102,241,0.22)] transition-all duration-300 cursor-pointer group flex flex-col justify-between relative overflow-hidden"
+            className="glass-panel p-6 sm:p-7 rounded-3xl border border-slate-200/80 dark:border-white/10 hover:-translate-y-1 hover:border-[#FA699E]/60 dark:hover:border-white/25 hover:shadow-[0_0_26px_rgba(250,105,158,0.2)] dark:hover:shadow-[0_0_26px_rgba(255,255,255,0.06)] transition-all duration-300 cursor-pointer group flex flex-col justify-between relative overflow-hidden"
           >
             <div>
-              <div className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400 mb-4 group-hover:scale-110 transition-transform duration-300 shadow-sm">
+              <div className="w-11 h-11 rounded-2xl bg-[#FA699E]/10 border border-[#FF9FC7] flex items-center justify-center text-[#FA699E] mb-4 group-hover:scale-110 transition-transform duration-300 shadow-sm">
                 <PlusCircle className="w-6 h-6" />
               </div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Create a Room</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              <h2 className="text-lg font-bold text-[#111827] dark:text-white mb-1">Create a Room</h2>
+              <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
                 Launch a new classroom session with live video, collaborative editor, and interactive whiteboard.
               </p>
             </div>
-            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-slate-800/80">
-              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 inline-flex items-center gap-1.5">
+            <div className="mt-5 pt-4 border-t border-slate-100 dark:border-white/10">
+              <span className="text-xs font-semibold text-[#FA699E] dark:text-[#7692FF] inline-flex items-center gap-1.5">
                 <span>Create new classroom</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1.5" />
               </span>
@@ -349,8 +364,8 @@ export const DashboardPage: React.FC = () => {
                   Pending Approval
                 </span>
               </div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Create a Room (Locked)</h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              <h2 className="text-lg font-bold text-[#111827] dark:text-white mb-1">Create a Room (Locked)</h2>
+              <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] leading-relaxed">
                 Room creation and host controls unlock once your teacher credentials are verified by an administrator.
               </p>
             </div>
@@ -363,18 +378,18 @@ export const DashboardPage: React.FC = () => {
           </div>
         ) : null}
 
-        <div className="group glass-panel p-6 sm:p-7 rounded-3xl border border-emerald-200/60 dark:border-emerald-500/20 shadow-sm relative overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:border-emerald-500/60 dark:hover:border-emerald-400/60 hover:shadow-[0_0_26px_rgba(16,185,129,0.22)]">
+        <div className="group glass-panel p-6 sm:p-7 rounded-3xl border border-[#FF9FC7]/60 dark:border-white/10 shadow-sm relative overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:border-[#FA699E]/70 dark:hover:border-white/25 hover:shadow-[0_0_26px_rgba(250,105,158,0.2)] dark:hover:shadow-[0_0_26px_rgba(255,255,255,0.06)]">
           <div>
             <div className="flex items-start justify-between gap-4 mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm transition-transform duration-300 group-hover:scale-110">
+                <div className="w-11 h-11 rounded-2xl bg-[#FA699E]/10 border border-[#FF9FC7] flex items-center justify-center text-[#FA699E] shadow-sm transition-transform duration-300 group-hover:scale-110">
                   <DoorOpen className="w-6 h-6" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <h2 className="text-lg font-bold text-[#111827] dark:text-white flex items-center gap-2">
                     <span>Join with Code</span>
                   </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1]">
                     Enter a 6-character room code to join your workspace
                   </p>
                 </div>
@@ -399,7 +414,7 @@ export const DashboardPage: React.FC = () => {
                       setJoinSuccess(null);
                     }}
                     placeholder="e.g. CS101A"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 text-sm font-mono tracking-widest uppercase text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-500 transition-all shadow-inner"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/70 dark:bg-white/[0.04] border border-[#FF9FC7]/60 dark:border-white/10 text-sm font-mono tracking-widest uppercase text-[#111827] dark:text-white placeholder:text-slate-400 dark:placeholder:text-white/30 focus:outline-none focus:ring-2 focus:ring-[#FA699E]/40 focus:border-[#FA699E] dark:focus:ring-[#7692FF]/40 dark:focus:border-[#7692FF] transition-all shadow-inner"
                     disabled={isJoiningRoom}
                     aria-invalid={Boolean(joinError)}
                     aria-describedby={joinError ? 'join-code-error' : undefined}
@@ -411,7 +426,7 @@ export const DashboardPage: React.FC = () => {
                   data-testid="join-code-btn"
                   type="submit"
                   disabled={isJoiningRoom || joinCode.trim().length === 0}
-                  className="group/btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white transition-all duration-200 hover:scale-105 active:scale-95 shadow-md shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 hover:shadow-lg hover:shadow-emerald-500/35 whitespace-nowrap cursor-pointer"
+                  className="group/btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-semibold bg-[#4ADD82] hover:bg-[#7BE3AC] active:bg-[#3BC977] dark:bg-[#10B981] dark:hover:bg-[#34d399] dark:active:bg-[#059669] text-[#0F172A] dark:text-white transition-all duration-200 hover:scale-105 active:scale-95 shadow-md shadow-[#4ADD82]/30 dark:shadow-[#10B981]/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 hover:shadow-lg hover:shadow-[#4ADD82]/40 dark:hover:shadow-[#34d399]/30 whitespace-nowrap cursor-pointer"
                 >
                   {isJoiningRoom ? (
                     <>
@@ -443,9 +458,9 @@ export const DashboardPage: React.FC = () => {
                 <div
                   id="join-code-success"
                   role="status"
-                  className="flex items-center gap-2 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-xs font-medium"
+                  className="flex items-center gap-2 p-3 rounded-2xl bg-[#4ADD82]/20 dark:bg-emerald-500/10 border border-[#4ADD82]/60 dark:border-emerald-500/20 text-[#0F172A] dark:text-emerald-300 text-xs font-medium"
                 >
-                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-500" />
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-[#0F172A] dark:text-emerald-500" />
                   <span>{joinSuccess}</span>
                 </div>
               )}
@@ -458,12 +473,12 @@ export const DashboardPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div>
             <div className="flex items-center gap-2.5">
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#111827] dark:text-white tracking-tight">
                 My Classrooms
               </h2>
               <span
                 id="rooms-count-badge"
-                className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30"
+                className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#4ADD82] text-[#0F172A] border border-[#4ADD82] dark:bg-[#7692FF]/15 dark:text-[#ABD2FA] dark:border-[#7692FF]/30"
               >
                 {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
               </span>
@@ -478,7 +493,7 @@ export const DashboardPage: React.FC = () => {
                 data-testid="create-room-btn"
                 type="button"
                 onClick={() => setIsCreateRoomModalOpen(true)}
-                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm shadow-indigo-600/30 hover:shadow-[0_0_16px_rgba(99,102,241,0.4)] cursor-pointer"
+                className="h-9 inline-flex items-center gap-1.5 px-3.5 rounded-xl text-xs font-bold text-[#0F172A] bg-[#4ADD82] hover:bg-[#7BE3AC] dark:bg-[#1B2CC1] dark:hover:bg-[#2e44e8] dark:text-white hover:scale-105 active:scale-95 transition-all duration-200 shadow-sm shadow-[#4ADD82]/30 dark:shadow-[#1B2CC1]/30 hover:shadow-[0_0_16px_rgba(74,221,130,0.4)] dark:hover:shadow-[0_0_16px_rgba(118,146,255,0.35)] cursor-pointer"
                 title="Create a new classroom room (Teacher Only)"
               >
                 <PlusCircle className="w-4 h-4 shrink-0" />
@@ -503,7 +518,7 @@ export const DashboardPage: React.FC = () => {
               type="button"
               onClick={fetchRooms}
               disabled={isLoadingRooms}
-              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:scale-105 active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
+              className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-[#CBD5E1] border border-slate-200 dark:border-white/10 hover:scale-105 active:scale-95 transition-all duration-200 disabled:opacity-50 disabled:hover:scale-100 cursor-pointer"
               title="Refresh classrooms"
             >
               <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${isLoadingRooms ? 'animate-spin' : ''}`} />
@@ -518,14 +533,14 @@ export const DashboardPage: React.FC = () => {
               <div key={n} className="glass-panel rounded-3xl p-6 h-56 animate-pulse flex flex-col justify-between">
                 <div>
                   <div className="flex justify-between items-center mb-4">
-                    <div className="w-16 h-5 bg-slate-200 dark:bg-slate-700 rounded-full" />
-                    <div className="w-14 h-5 bg-slate-200 dark:bg-slate-700 rounded-full" />
+                    <div className="w-16 h-5 bg-slate-200 dark:bg-white/10 rounded-full" />
+                    <div className="w-14 h-5 bg-slate-200 dark:bg-white/10 rounded-full" />
                   </div>
-                  <div className="w-3/4 h-6 bg-slate-200 dark:bg-slate-700 rounded-lg mb-2" />
-                  <div className="w-full h-4 bg-slate-200 dark:bg-slate-700 rounded mb-1" />
-                  <div className="w-2/3 h-4 bg-slate-200 dark:bg-slate-700 rounded" />
+                  <div className="w-3/4 h-6 bg-slate-200 dark:bg-white/10 rounded-lg mb-2" />
+                  <div className="w-full h-4 bg-slate-200 dark:bg-white/10 rounded mb-1" />
+                  <div className="w-2/3 h-4 bg-slate-200 dark:bg-white/10 rounded" />
                 </div>
-                <div className="w-full h-8 bg-slate-200 dark:bg-slate-700 rounded-xl" />
+                <div className="w-full h-8 bg-slate-200 dark:bg-white/10 rounded-xl" />
               </div>
             ))}
           </div>
@@ -533,20 +548,20 @@ export const DashboardPage: React.FC = () => {
           isTeacher ? (
             <div
               data-testid="teacher-empty-state"
-              className="glass-panel rounded-3xl p-10 text-center border-dashed border-indigo-300 dark:border-indigo-500/30 bg-indigo-50/40 dark:bg-indigo-500/5"
+              className="glass-panel rounded-3xl p-10 text-center border-dashed border-[#FF9FC7]/70 dark:border-white/15 bg-[#FF9FC7]/10 dark:bg-white/5"
             >
-              <div className="w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-500/10 mx-auto flex items-center justify-center text-indigo-600 dark:text-indigo-300 mb-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#FA699E]/15 mx-auto flex items-center justify-center text-[#FA699E] mb-4">
                 <PlusCircle className="w-7 h-7" />
               </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Create your first room</h2>
-              <p className="mt-2 max-w-md mx-auto text-sm text-slate-600 dark:text-slate-300">
+              <h2 className="text-xl font-bold text-[#111827] dark:text-white">Create your first room</h2>
+              <p className="mt-2 max-w-md mx-auto text-sm text-[#4B5563] dark:text-[#CBD5E1]">
                 Start a classroom, invite students, and share a room code so everyone can join the same workspace.
               </p>
               <button
                 type="button"
                 data-testid="create-room-empty-state-btn"
                 onClick={() => setIsCreateRoomModalOpen(true)}
-                className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition-colors"
+                className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-[#4ADD82] hover:bg-[#7BE3AC] dark:bg-[#1B2CC1] dark:hover:bg-[#2e44e8] text-[#0F172A] dark:text-white shadow-sm transition-colors"
               >
                 <PlusCircle className="w-4 h-4" />
                 Create Room
@@ -560,8 +575,8 @@ export const DashboardPage: React.FC = () => {
               <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-500/20 mx-auto flex items-center justify-center text-amber-600 dark:text-amber-400 mb-4">
                 <Lock className="w-7 h-7" />
               </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Account Under Review</h2>
-              <p className="mt-2 max-w-md mx-auto text-sm text-slate-600 dark:text-slate-300">
+              <h2 className="text-xl font-bold text-[#111827] dark:text-white">Account Under Review</h2>
+              <p className="mt-2 max-w-md mx-auto text-sm text-[#4B5563] dark:text-[#CBD5E1]">
                 Your teacher account is pending administrator verification. Room creation will activate automatically once approved.
               </p>
               <button
@@ -577,47 +592,15 @@ export const DashboardPage: React.FC = () => {
           ) : (
             <div
               data-testid="student-empty-state"
-              className="glass-panel rounded-3xl p-8 border-dashed border-emerald-300 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-500/5"
+              className="glass-panel rounded-3xl p-8 border-dashed border-[#FF9FC7]/70 dark:border-white/15 bg-[#FFE7F0]/60 dark:bg-white/5"
             >
-              <div className="w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-500/10 mx-auto flex items-center justify-center text-emerald-600 dark:text-emerald-300 mb-4">
+              <div className="w-14 h-14 rounded-2xl bg-[#FA699E]/15 mx-auto flex items-center justify-center text-[#FA699E] mb-4">
                 <DoorOpen className="w-7 h-7" />
               </div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white text-center">Ask your teacher for a room code and join below</h2>
-
-              <form onSubmit={handleJoinRoom} className="mt-5 max-w-md mx-auto">
-                <label htmlFor="dashboard-room-code" className="sr-only">Room code</label>
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <input
-                    id="dashboard-room-code"
-                    value={joinCode}
-                    onChange={(event) => {
-                      setJoinCode(event.target.value.toUpperCase().slice(0, 6));
-                      if (joinError) setJoinError(null);
-                      if (joinSuccess) setJoinSuccess(null);
-                    }}
-                    placeholder="Enter 6-character code"
-                    className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/70 px-3 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none uppercase"
-                    maxLength={6}
-                    aria-label="Room code"
-                  />
-                  <button
-                    type="submit"
-                    data-testid="join-room-empty-state-btn"
-                    disabled={isJoiningRoom || joinCode.trim().length === 0}
-                    className="inline-flex items-center justify-center rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-semibold text-white transition-colors"
-                  >
-                    Join
-                  </button>
-                </div>
-              </form>
-
-              {joinError && (
-                <p className="mt-3 text-sm text-center text-rose-600 dark:text-rose-300">{joinError}</p>
-              )}
-
-              {joinSuccess && (
-                <p className="mt-3 text-sm text-center text-emerald-600 dark:text-emerald-300">{joinSuccess}</p>
-              )}
+              <h2 className="text-xl font-bold text-[#111827] dark:text-white text-center">My Classrooms</h2>
+              <p className="mt-3 text-sm text-center text-[#4B5563] dark:text-[#CBD5E1]">
+                No classrooms yet. Enter a room code above to join your first class.
+              </p>
             </div>
           )
         ) : (
@@ -671,7 +654,7 @@ export const DashboardPage: React.FC = () => {
           data-testid="room-kicked-toast"
           role="status"
           aria-live="polite"
-          className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-indigo-600 text-white shadow-xl shadow-indigo-600/30 flex items-center gap-3 animate-fade-in"
+          className="fixed bottom-6 right-6 z-50 p-4 rounded-2xl bg-[#FA699E] dark:bg-[#1B2CC1] text-white shadow-xl shadow-[#FA699E]/30 dark:shadow-[#1B2CC1]/40 flex items-center gap-3 animate-fade-in"
         >
           <CheckCircle2 className="w-5 h-5 shrink-0" />
           <span id="room-kicked-toast-text" data-testid="room-kicked-toast-text" className="text-xs font-semibold">{successNotification}</span>

@@ -120,7 +120,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
       className={`glass-panel rounded-3xl p-6 transition-all duration-300 hover:-translate-y-1 cursor-pointer flex flex-col justify-between group relative overflow-hidden ${
         isLive
           ? 'border-rose-400/40 dark:border-rose-500/40 shadow-lg shadow-rose-500/5 dark:shadow-rose-500/10 hover:border-rose-500/80 hover:shadow-[0_0_24px_rgba(244,63,94,0.22)]'
-          : 'border-slate-200/80 dark:border-slate-800/80 hover:border-indigo-400/60 dark:hover:border-indigo-500/60 hover:shadow-[0_0_24px_rgba(99,102,241,0.18)]'
+          : 'border-slate-200/80 dark:border-white/10 hover:border-[#FA699E]/60 dark:hover:border-white/25 hover:shadow-[0_0_24px_rgba(250,105,158,0.2)] dark:hover:shadow-[0_0_24px_rgba(255,255,255,0.06)]'
       }`}
     >
       {/* Subtle background glow for live rooms */}
@@ -135,8 +135,8 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             <span
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 isHost
-                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
+                  ? 'bg-[#4ADD82]/25 text-[#0F172A] border border-[#4ADD82]/60'
+                  : 'bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-[#CBD5E1] border border-slate-200 dark:border-white/10'
               }`}
             >
               <UserCheck className="w-3 h-3" />
@@ -152,7 +152,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                   e.stopPropagation();
                   setIsEditModalOpen(true);
                 }}
-                className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 transition-colors"
+                className="p-1 rounded-lg text-slate-400 hover:text-[#FA699E] dark:hover:text-[#7692FF] hover:bg-[#FA699E]/10 dark:hover:bg-[#7692FF]/10 transition-colors"
                 title="Edit room settings"
                 aria-label="Edit room settings"
               >
@@ -192,20 +192,20 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             </div>
           ) : (
             /* Criterion 3: Rooms without active session do NOT show badge or Join button */
-            <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+            <span className="text-[11px] font-medium text-slate-400 dark:text-[#ABD2FA]/60">
               Not Live
             </span>
           )}
         </div>
 
         {/* Room Title */}
-        <h3 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight mb-2 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-1">
+        <h3 className="text-lg font-bold text-[#111827] dark:text-white tracking-tight mb-2 group-hover:text-[#FA699E] dark:group-hover:text-[#7692FF] transition-colors line-clamp-1">
           {room.name}
         </h3>
 
         {/* Room Description */}
         {room.description && (
-          <p className="text-xs text-slate-600 dark:text-slate-400 mb-3 line-clamp-2 leading-relaxed">
+          <p className="text-xs text-[#4B5563] dark:text-[#CBD5E1] mb-3 line-clamp-2 leading-relaxed">
             {room.description}
           </p>
         )}
@@ -217,7 +217,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               <>
                 <span
                   data-testid="room-guest-badge"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#4ADD82]/25 text-[#0F172A] border border-[#4ADD82]/60 dark:bg-[#7692FF]/15 dark:text-[#ABD2FA] dark:border-[#7692FF]/30"
                 >
                   <ShieldCheck className="w-3 h-3" />
                   <span>Guests On</span>
@@ -231,7 +231,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
             ) : (
               <span
                 data-testid="room-guest-badge"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-[#ABD2FA]/70 border border-slate-200/70 dark:border-white/10"
               >
                 <span>Guests Off</span>
               </span>
@@ -240,11 +240,11 @@ export const RoomCard: React.FC<RoomCardProps> = ({
         )}
       </div>
 
-      <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800/80">
+      <div className="mt-4 pt-4 border-t border-slate-100 dark:border-white/10">
         {/* Host and Member stats */}
-        <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-3">
+        <div className="flex items-center justify-between text-xs text-[#4B5563] dark:text-[#CBD5E1] mb-3">
           <div className="flex items-center gap-1.5 truncate mr-2" title={`Host: ${room.hostName}`}>
-            <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-[10px] font-bold text-slate-700 dark:text-slate-300">
+            <span className="w-5 h-5 rounded-full bg-slate-200 dark:bg-white/10 flex items-center justify-center text-[10px] font-bold text-slate-700 dark:text-[#ABD2FA]">
               {room.hostName.charAt(0).toUpperCase()}
             </span>
             <span className="truncate">{room.hostName}</span>
@@ -264,14 +264,14 @@ export const RoomCard: React.FC<RoomCardProps> = ({
               <div
                 id={`join-code-section-${room.id}`}
                 data-testid="join-code-section"
-                className="flex items-center gap-1.5 bg-indigo-50 dark:bg-indigo-500/10 border border-indigo-200/60 dark:border-indigo-500/20 rounded-xl px-2.5 py-1 text-xs"
+                className="flex items-center gap-1.5 bg-[#FA699E]/10 border border-[#FF9FC7]/70 dark:bg-[#7692FF]/10 dark:border-[#7692FF]/20 rounded-xl px-2.5 py-1 text-xs"
                 title={`Room join code: ${currentJoinCode || room.joinCode}`}
               >
-                <Key className="w-3 h-3 text-indigo-400 dark:text-indigo-500 shrink-0" />
+                <Key className="w-3 h-3 text-[#FA699E] dark:text-[#7692FF] shrink-0" />
                 <span
                   id={`join-code-display-${room.id}`}
                   data-testid="join-code-display"
-                  className="text-[11px] font-mono font-bold text-indigo-600 dark:text-indigo-400 tracking-widest"
+                  className="text-[11px] font-mono font-bold text-[#BE185D] dark:text-[#ABD2FA] tracking-widest"
                 >
                   {currentJoinCode || room.joinCode}
                 </span>
@@ -282,7 +282,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                     data-testid="copy-join-code-btn"
                     type="button"
                     onClick={handleCopyJoinCode}
-                    className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90"
+                    className="text-slate-400 hover:text-[#FA699E] dark:hover:text-[#7692FF] transition-colors active:scale-90"
                     title={copiedCode ? 'Copied!' : 'Copy join code to clipboard'}
                     aria-label={`Copy join code ${currentJoinCode || room.joinCode}`}
                   >
@@ -310,7 +310,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                     type="button"
                     onClick={handleRegenerateCode}
                     disabled={isRegenerating}
-                    className="text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors active:scale-90 disabled:opacity-50 ml-0.5"
+                    className="text-slate-400 hover:text-[#FA699E] dark:hover:text-[#7692FF] transition-colors active:scale-90 disabled:opacity-50 ml-0.5"
                     title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
                     aria-label={`Regenerate join code for ${room.name}`}
                   >
@@ -319,7 +319,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                   {regenerated && (
                     <span
                       data-testid="regenerated-tooltip"
-                      className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-10"
+                      className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#4ADD82] text-[#0F172A] dark:bg-[#1B2CC1] dark:text-white whitespace-nowrap pointer-events-none shadow-md z-10"
                     >
                       New Code!
                     </span>
@@ -333,7 +333,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
                 data-testid="copy-invite-link-btn"
                 type="button"
                 onClick={handleCopyInviteLink}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/30 transition-all active:scale-95 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-[#FA699E]/10 hover:bg-[#FF9FC7]/50 dark:bg-[#7692FF]/10 dark:hover:bg-[#7692FF]/20 text-[#BE185D] dark:text-[#ABD2FA] border border-[#FF9FC7]/70 dark:border-[#7692FF]/30 transition-all active:scale-95 cursor-pointer"
                 title={`Copy shareable invite link for ${room.name}`}
                 aria-label={`Copy invite link for ${room.name}`}
               >
@@ -353,7 +353,7 @@ export const RoomCard: React.FC<RoomCardProps> = ({
           )}
 
           {!isLive && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 group-hover:text-indigo-600 dark:text-slate-400 dark:group-hover:text-indigo-400 transition-colors ml-auto">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#4B5563] group-hover:text-[#FA699E] dark:text-[#CBD5E1] dark:group-hover:text-[#7692FF] transition-colors ml-auto">
               <span>Enter</span>
               <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
             </span>
