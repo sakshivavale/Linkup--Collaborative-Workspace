@@ -2,12 +2,8 @@
 
 > A collaborative classroom workspace: live video, chat, screen share, whiteboard and a shared code editor with code execution, under **one teacher-controlled permission model**.
 
-Source: `LinkUp_Report.pdf` (Phase 1 report, v1.0, Oct 2026 — team: Sejal Naik, Sakshi, Siddhi, Harsh).
-These documents turn that report into a buildable **10-day MVP**.
 
----
-
-## The idea in 30 seconds
+## Problem 
 
 Teachers and students currently juggle Meet/Teams (video), WhatsApp (chat), Replit/OnlineGDB (code), Miro/Jamboard (whiteboard) and Classroom (assignments). Each tool has its own permissions, and the teacher has no single place to control what students can do.
 
@@ -55,9 +51,6 @@ Recommended reading order for the team: **PROJECT_DOCUMENTATION → README → s
 | Academic | — | Assignments, exams, polls |
 | Resources | — | File sharing, recordings, announcements, notifications |
 
-## Cost
-
-The MVP can be built for **₹0**. Supabase and LiveKit Cloud need free API keys; everything else is open source or self-hosted. The main limit is LiveKit's 5,000 participant-minutes a month. See [scope-and-decisions.md §8](./scope-and-decisions.md#8-accounts-api-keys--cost).
 
 ## Tech stack (MVP)
 
