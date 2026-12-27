@@ -336,21 +336,6 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     };
   }, [camOn, inCall, mediaDevices.selectedVideoInput]);
 
-  // Synchronize local video preview element with localStream whenever camOn or localStream updates
-  useEffect(() => {
-    if (localVideoRef.current && camOn && mediaDevices.localStream) {
-      const hasLiveVideo = mediaDevices.localStream.getVideoTracks().some(
-        (t) => t.readyState === 'live'
-      );
-      if (hasLiveVideo && localVideoRef.current.srcObject !== mediaDevices.localStream) {
-        localVideoRef.current.srcObject = mediaDevices.localStream;
-        localVideoRef.current.play().catch(() => {});
-      }
-    } else if (localVideoRef.current && !camOn) {
-      localVideoRef.current.srcObject = null;
-    }
-  }, [camOn, mediaDevices.localStream]);
-
   // US-ERR-03: Handle local microphone audio stream with browser permission denial protection
   useEffect(() => {
     let active = true;
@@ -910,11 +895,6 @@ export const LiveTab: React.FC<LiveTabProps> = ({
     }
   };
 
-  const activeCamLabel =
-    mediaDevices.videoInputs.find((d) => d.deviceId === mediaDevices.selectedVideoInput)?.label || 'Camera';
-  const activeMicLabel =
-    mediaDevices.audioInputs.find((d) => d.deviceId === mediaDevices.selectedAudioInput)?.label || 'Microphone';
-
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">
       {/* Scrollable content area — keeps the control bar pinned and always visible */}
@@ -1075,66 +1055,6 @@ export const LiveTab: React.FC<LiveTabProps> = ({
         ) : (
           <div className="w-full flex flex-col items-center gap-6">
             {participantsWithStreams.length > 0 && <VideoGrid participants={participantsWithStreams} />}
-
-            {/* Video preview & active device indicators (shown when in call and no screen share is focused) */}
-            {inCall && (
-              <div className="relative w-full max-w-xl aspect-video rounded-2xl bg-slate-900/80 dark:bg-black/60 border border-slate-700/50 overflow-hidden flex items-center justify-center shadow-2xl">
-                {camOn ? (
-                  <video
-                    ref={localVideoRef}
-                    id="live-local-video-preview"
-                    data-testid="live-local-video-preview"
-                    autoPlay
-                    playsInline
-                    muted
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center gap-3 text-slate-500">
-                    <VideoOff className="w-12 h-12 opacity-40" />
-                    <span className="text-xs font-medium">Camera is off</span>
-                  </div>
-                )}
-
-                {/* Active device pill indicators (US-LIVE-08) */}
-                <div className="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 z-10 pointer-events-none">
-                  <div
-                    id="active-camera-pill"
-                    data-testid="active-camera-pill"
-                    className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-medium text-slate-300 flex items-center gap-1"
-                  >
-                    {camOn ? (
-                      <Video className="w-3 h-3 text-indigo-400" />
-                    ) : (
-                      <VideoOff className="w-3 h-3 text-slate-500" />
-                    )}
-                    <span className="truncate max-w-[120px]">{camOn ? activeCamLabel : 'Camera Off'}</span>
-                  </div>
-                  <div
-                    id="active-mic-pill"
-                    data-testid="active-mic-pill"
-                    className="px-2 py-0.5 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-[10px] font-medium text-slate-300 flex items-center gap-1"
-                  >
-                    {micOn ? (
-                      <Mic className="w-3 h-3 text-emerald-400" />
-                    ) : (
-                      <MicOff className="w-3 h-3 text-red-400" />
-                    )}
-                    <span className="truncate max-w-[120px]">{micOn ? activeMicLabel : 'Muted'}</span>
-                  </div>
-                </div>
-
-                {/* Self-view PiP / Cam status */}
-                <div className="absolute bottom-3 right-3 px-2 py-1 rounded-lg bg-slate-800/90 border border-slate-700/60 flex items-center gap-1.5 text-xs text-slate-300 z-10">
-                  {camOn ? (
-                    <Video className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <VideoOff className="w-3.5 h-3.5 text-slate-500" />
-                  )}
-                  <span className="text-[10px] font-semibold">{camOn ? 'Live Video' : 'Cam Off'}</span>
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>
