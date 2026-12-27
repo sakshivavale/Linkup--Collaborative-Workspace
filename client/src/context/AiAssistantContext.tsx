@@ -7,7 +7,7 @@ interface AiAssistantContextType {
   setIsOpen: (open: boolean) => void;
   toggleDrawer: () => void;
   messages: AiChatMessage[];
-  sendMessage: (prompt: string, codeContext?: string) => Promise<void>;
+  sendMessage: (prompt: string, codeContext?: string, displayContent?: string) => Promise<void>;
   clearHistory: () => void;
   isLoading: boolean;
   error: string | null;
@@ -47,14 +47,16 @@ export const AiAssistantProvider: React.FC<{ children: ReactNode }> = ({ childre
   }, []);
 
   const sendMessage = useCallback(
-    async (prompt: string, codeContext?: string) => {
-      if (!prompt.trim() || isLoading) return;
+    async (prompt: string, codeContext?: string, displayContent?: string) => {
+      const apiPrompt = prompt.trim();
+      const visibleContent = (displayContent?.trim() || apiPrompt).trim();
+      if (!apiPrompt || !visibleContent || isLoading) return;
 
       const userMsgId = `user-${Date.now()}`;
       const userMessage: AiChatMessage = {
         id: userMsgId,
         role: 'user',
-        content: prompt.trim(),
+        content: visibleContent,
         codeContext: codeContext || undefined,
         timestamp: new Date().toISOString(),
       };
@@ -73,7 +75,7 @@ export const AiAssistantProvider: React.FC<{ children: ReactNode }> = ({ childre
           }));
 
         const payload: AiChatRequest = {
-          prompt: userMessage.content,
+          prompt: apiPrompt,
           codeContext: userMessage.codeContext,
           history: historyPayload,
         };

@@ -15,10 +15,10 @@ import {
   RefreshCw,
   Edit3,
   Clock,
-  PhoneOff,
   Info,
   X,
   ClipboardList,
+  MoreVertical,
   ShieldAlert,
   ExternalLink,
   Sparkles,
@@ -76,9 +76,9 @@ export const RoomPage: React.FC = () => {
 
   const [currentJoinCode, setCurrentJoinCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
-  const [isRegenerating, setIsRegenerating] = useState(false);
-  const [regenerated, setRegenerated] = useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [codeState, setCodeState] = useState<CodeState | null>(null);
   const [boardElements, setBoardElements] = useState<any[]>([]);
 
@@ -95,6 +95,12 @@ export const RoomPage: React.FC = () => {
   const [sessionEnded, setSessionEnded] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  // Auto-end idle session: ends the live session after 2 minutes with <=1 participant in the call
+  const [idleEndNotice, setIdleEndNotice] = useState(false);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idleNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const IDLE_SESSION_TIMEOUT_MS = 2 * 60 * 1000;
 
   // AI Teaching Assistant Agent integration (FEAT-AI-01)
   const { toggleDrawer, isOpen: isAiDrawerOpen, setActiveCodeSnippet } = useAiAssistant();
@@ -238,6 +244,62 @@ export const RoomPage: React.FC = () => {
       setIsEndingSession(false);
     }
   };
+
+  // Keep a ref to the latest end-session handler so the idle timer never calls a stale closure
+  const handleEndSessionRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    handleEndSessionRef.current = handleEndSession;
+  });
+
+  // Count distinct users currently in the live call (presence.inLive), including self when in call
+  // but not yet reflected in presence.
+  const liveCallCount = (() => {
+    const ids = new Set<string>();
+    for (const p of room?.presence ?? []) {
+      if (p && p.inLive && p.userId) ids.add(p.userId);
+    }
+    if (isInCall && currentUserId && !ids.has(currentUserId)) {
+      ids.add(currentUserId);
+    }
+    return ids.size;
+  })();
+
+  // Auto-end idle timer: while the session is active and <=1 participant is in the call,
+  // start a 2-minute countdown; any additional participant cancels/resets it immediately.
+  useEffect(() => {
+    if (!activeSession || !room || room.myRole !== 'host' || liveCallCount > 1) {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      return;
+    }
+
+    idleTimerRef.current = setTimeout(() => {
+      idleTimerRef.current = null;
+      handleEndSessionRef.current();
+      setIdleEndNotice(true);
+      if (idleNoticeTimerRef.current) clearTimeout(idleNoticeTimerRef.current);
+      idleNoticeTimerRef.current = setTimeout(() => setIdleEndNotice(false), 4000);
+    }, IDLE_SESSION_TIMEOUT_MS);
+
+    return () => {
+      if (idleTimerRef.current) {
+        clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- room object identity changes often; only role matters here
+  }, [activeSession, liveCallCount, room?.myRole, roomId]);
+
+  // Ensure no timer leaks after unmount
+  useEffect(
+    () => () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      if (idleNoticeTimerRef.current) clearTimeout(idleNoticeTimerRef.current);
+    },
+    []
+  );
 
   useEffect(() => {
     if (room?.joinCode) {
@@ -517,32 +579,17 @@ export const RoomPage: React.FC = () => {
     }
   };
 
-  const handleRegenerateCode = async () => {
-    if (isRegenerating || !roomId) return;
-    setIsRegenerating(true);
-    try {
-      const res = await api.post<{ joinCode: string }>(`/api/rooms/${roomId}/join-code`);
-      if (res?.joinCode) {
-        setCurrentJoinCode(res.joinCode);
-        if (room) room.joinCode = res.joinCode;
-        setRegenerated(true);
-        setTimeout(() => setRegenerated(false), 2500);
+  // Close the "More" dropdown on outside click
+  useEffect(() => {
+    if (!isMoreMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setIsMoreMenuOpen(false);
       }
-    } catch (err) {
-      console.warn('[RoomPage] Error regenerating join code:', err);
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let fallbackCode = '';
-      for (let i = 0; i < 6; i++) {
-        fallbackCode += chars[Math.floor(Math.random() * chars.length)];
-      }
-      setCurrentJoinCode(fallbackCode);
-      if (room) room.joinCode = fallbackCode;
-      setRegenerated(true);
-      setTimeout(() => setRegenerated(false), 2500);
-    } finally {
-      setIsRegenerating(false);
-    }
-  };
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => document.removeEventListener('mousedown', handlePointerDown);
+  }, [isMoreMenuOpen]);
 
   // AC-2: Non-member → redirect to dashboard with a flash message (US-ERR-05 AC-2)
   useEffect(() => {
@@ -605,6 +652,19 @@ export const RoomPage: React.FC = () => {
         </aside>
       )}
 
+      {/* Auto-end idle session notice */}
+      {idleEndNotice && (
+        <div
+          id="room-idle-end-notice"
+          data-testid="room-idle-end-notice"
+          role="status"
+          className="shrink-0 bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-700 dark:text-emerald-300 px-4 py-2 text-xs font-medium flex items-center justify-center gap-2 z-10 animate-fade-in"
+        >
+          <Info className="w-4 h-4 text-emerald-500 shrink-0" />
+          <span>Session ended automatically after 2 minutes of inactivity.</span>
+        </div>
+      )}
+
       {/* ── Room Header ─────────────────────────────────────────────────────── */}
       <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 z-10">
         {/* Left group: breadcrumb, title, session status & controls */}
@@ -635,20 +695,6 @@ export const RoomPage: React.FC = () => {
               </Link>
             )}
 
-            {/* Edit button for host */}
-            {room.myRole === 'host' && (
-              <button
-                id="room-header-edit-btn"
-                data-testid="room-header-edit-btn"
-                type="button"
-                onClick={() => setIsEditModalOpen(true)}
-                className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer"
-                title="Edit room settings"
-                aria-label="Edit room settings"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
@@ -715,52 +761,7 @@ export const RoomPage: React.FC = () => {
               </button>
             )}
 
-            {/* US-LIVE-05 Acceptance Criteria 1: End Session button visible for host during active session */}
-            {room.myRole === 'host' && activeSession && (
-              <button
-                id="room-header-end-session-btn"
-                data-testid="room-header-end-session-btn"
-                type="button"
-                onClick={handleEndSession}
-                disabled={isEndingSession || isReconnecting}
-                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-rose-700 to-red-700 hover:from-rose-600 hover:to-red-600 shadow-sm shadow-red-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                title={isReconnecting ? 'Reconnecting...' : 'End live session'}
-                aria-label="End live session"
-              >
-                {isEndingSession ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                    <span>Ending…</span>
-                  </>
-                ) : (
-                  <>
-                    <PhoneOff className="w-3.5 h-3.5 text-rose-200 shrink-0" />
-                    <span>End Session</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            {/* US-LIVE-06 Acceptance Criteria 3: Host can re-join the call using the Join Live button */}
-            {activeSession && !isInCall && (
-              <button
-                id="room-header-join-live-btn"
-                data-testid="room-header-join-live-btn"
-                type="button"
-                disabled={isReconnecting}
-                onClick={() => {
-                  isInCallRef.current = true;
-                  setIsInCall(true);
-                  setMainTab('live');
-                }}
-                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-sm shadow-emerald-500/20 active:scale-95 disabled:opacity-50 transition-all shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                title={isReconnecting ? 'Reconnecting...' : 'Join live call'}
-                aria-label="Join Live"
-              >
-                <Radio className="w-3.5 h-3.5 animate-pulse shrink-0" />
-                <span>Join Live</span>
-              </button>
-            )}
+            {/* US-LIVE-05: End/Leave session is handled by the single button in the bottom LiveTab control bar */}
 
             {/* US-ERR-02: Waiting indicator for student when live session has not started */}
             {!activeSession && room.myRole !== 'host' && (
@@ -833,58 +834,66 @@ export const RoomPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Regenerate Code button */}
-              <div className="relative flex items-center">
-                <button
-                  id="room-header-regenerate-code-btn"
-                  data-testid="room-header-regenerate-code-btn"
-                  type="button"
-                  onClick={handleRegenerateCode}
-                  disabled={isRegenerating || isReconnecting}
-                  className="w-6 h-6 inline-flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-100/60 dark:hover:bg-indigo-500/20 rounded-md transition-colors active:scale-90 disabled:opacity-50 cursor-pointer"
-                  title={isRegenerating ? 'Regenerating code...' : 'Regenerate Code'}
-                  aria-label="Regenerate Code"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin text-indigo-500' : ''}`} />
-                </button>
-                {regenerated && (
-                  <span className="absolute -top-7 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-600 text-white whitespace-nowrap pointer-events-none shadow-md z-20">
-                    New Code!
-                  </span>
-                )}
-              </div>
             </div>
           )}
 
-          {/* US-ATT-04/US-ATT-06: Host attendance and CSV export link */}
-          {room?.myRole === 'host' && (
-            <Link
-              to={`/rooms/${roomId}/attendance`}
-              id="room-attendance-link"
-              title="View Attendance & Export CSV"
-              aria-label="View Attendance & Export CSV"
-              className="h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 border border-transparent hover:border-slate-200 dark:hover:border-slate-700 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <ClipboardList className="w-4 h-4" />
-            </Link>
-          )}
+          {/* US-ATT-04/US-ATT-06 & Rename: Host "More" dropdown menu */}
+          {room.myRole === 'host' && (
+            <div className="relative" ref={moreMenuRef}>
+              <button
+                id="room-header-more-btn"
+                data-testid="room-header-more-btn"
+                type="button"
+                onClick={() => setIsMoreMenuOpen((v) => !v)}
+                title="More options"
+                aria-label="More options"
+                aria-haspopup="menu"
+                aria-expanded={isMoreMenuOpen}
+                className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+                  isMoreMenuOpen
+                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+                }`}
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
 
-          {/* AI Teaching Assistant Quick Button */}
-          <button
-            id="room-ai-assistant-toggle-btn"
-            data-testid="room-ai-assistant-toggle-btn"
-            type="button"
-            onClick={toggleDrawer}
-            className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
-              isAiDrawerOpen
-                ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm shadow-indigo-500/20'
-                : 'border-transparent text-indigo-600 dark:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
-            }`}
-            title={isAiDrawerOpen ? 'Close AI Assistant' : 'Ask AI Assistant'}
-            aria-label="Toggle AI Teaching Assistant"
-          >
-            <Sparkles className={`w-4 h-4 ${isAiDrawerOpen ? 'text-white' : 'text-indigo-500 dark:text-indigo-400'}`} />
-          </button>
+              {isMoreMenuOpen && (
+                <div
+                  id="room-header-more-menu"
+                  data-testid="room-header-more-menu"
+                  role="menu"
+                  className="absolute right-0 top-9 z-30 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 overflow-hidden"
+                >
+                  <button
+                    id="room-header-rename-room-btn"
+                    data-testid="room-header-rename-room-btn"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsMoreMenuOpen(false);
+                      setIsEditModalOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>Rename Room</span>
+                  </button>
+                  <Link
+                    to={`/rooms/${roomId}/attendance`}
+                    id="room-attendance-link"
+                    data-testid="room-attendance-link"
+                    role="menuitem"
+                    onClick={() => setIsMoreMenuOpen(false)}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  >
+                    <ClipboardList className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>Attendance</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Sidebar toggle */}
           <button
@@ -1033,6 +1042,7 @@ export const RoomPage: React.FC = () => {
                   inCall={isInCall}
                   onJoinCall={() => { isInCallRef.current = true; setIsInCall(true); }}
                   onLeaveCall={() => { isInCallRef.current = false; setIsInCall(false); }}
+                  onEndSession={handleEndSession}
                   isHost={room.myRole === 'host'}
                   disabled={isReconnecting}
                   isReconnecting={isReconnecting}
@@ -1120,6 +1130,20 @@ export const RoomPage: React.FC = () => {
             navigate('/', { replace: true, state: { flash: 'ROOM_ARCHIVED' } });
           }}
         />
+      )}
+
+      {!isAiDrawerOpen && (
+        <button
+          id="room-ai-assistant-toggle-btn"
+          data-testid="room-ai-assistant-toggle-btn"
+          type="button"
+          onClick={toggleDrawer}
+          title="Ask AI Assistant"
+          aria-label="Ask AI Assistant"
+          className="fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-500/40 transition-transform duration-200 hover:scale-110 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 cursor-pointer"
+        >
+          <Sparkles className="h-6 w-6" />
+        </button>
       )}
 
       {/* US-PERM-03: Real-time non-blocking permission change toast notification (FR-4.4) */}

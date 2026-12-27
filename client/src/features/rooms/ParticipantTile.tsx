@@ -1,21 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { MicOff, VideoOff } from 'lucide-react';
 import { Participant } from './participantUtils';
 
 export type { Participant };
-
-const MuteIcon = () => (
-  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M9 9v6h4l5 5V4l-5 5H9z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M2 2l20 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-const CameraOffIcon = () => (
-  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M15 10l4-3v10l-4-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M2 2l20 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
 
 export default function ParticipantTile({
   participant,
@@ -354,20 +341,20 @@ export default function ParticipantTile({
         <div className="flex items-center gap-1.5 shrink-0">
           {isMuted && (
             <div
-              className="text-white/80"
+              className="w-6 h-6 rounded-full bg-black/60 p-1.5 text-white flex items-center justify-center shrink-0"
               data-testid={`participant-muted-${participantId}`}
               title="Microphone muted"
             >
-              <MuteIcon />
+              <MicOff className="w-3 h-3" />
             </div>
           )}
           {cameraOff && (
             <div
-              className="text-white/80"
+              className="w-6 h-6 rounded-full bg-black/60 p-1.5 text-white flex items-center justify-center shrink-0"
               data-testid={`participant-camera-off-${participantId}`}
               title="Camera off"
             >
-              <CameraOffIcon />
+              <VideoOff className="w-3 h-3" />
             </div>
           )}
         </div>
