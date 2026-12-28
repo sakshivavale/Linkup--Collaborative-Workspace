@@ -47,6 +47,7 @@ import {
   flushAllWhiteboardState,
 } from './realtime/whiteboard';
 import { createChatMessage } from './lib/chat';
+import { translateSpeech } from './lib/translate';
 
 const server = http.createServer(app);
 
@@ -646,6 +647,49 @@ io.on('connection', (socket) => {
     } catch (err: any) {
       const code = err instanceof NotAMemberError || err?.code === 'NOT_A_MEMBER' ? 'NOT_A_MEMBER' : 'INTERNAL_SERVER_ERROR';
       if (typeof ack === 'function') ack({ ok: false, error: { code, message: err.message || 'Failed to update media state' } });
+    }
+  });
+
+  /**
+   * teacher-speech — translate teacher English speech to Marathi & Hindi and broadcast live captions
+   */
+  socket.on('teacher-speech', async (payload: any, ack?: (res: any) => void) => {
+    const rawRoomCode = payload?.roomCode;
+    const rawText = payload?.text;
+
+    if (
+      typeof rawRoomCode !== 'string' ||
+      rawRoomCode.trim().length === 0 ||
+      typeof rawText !== 'string' ||
+      rawText.trim().length === 0
+    ) {
+      const err = { code: 'VALIDATION', message: 'Non-empty roomCode and text strings are required' };
+      if (typeof ack === 'function') ack({ ok: false, error: err });
+      return;
+    }
+
+    const roomCode = rawRoomCode.trim();
+    const text = rawText.trim();
+
+    try {
+      const { mr, hi } = await translateSpeech(text);
+      const captionPayload = {
+        en: text,
+        mr,
+        hi,
+        timestamp: Date.now(),
+      };
+
+      io.to(roomCode).to(`room:${roomCode}`).emit('live-caption', captionPayload);
+
+      if (typeof ack === 'function') {
+        ack({ ok: true, data: captionPayload });
+      }
+    } catch (err: any) {
+      console.warn(`[Socket] Error processing teacher-speech for room ${roomCode}:`, err);
+      if (typeof ack === 'function') {
+        ack({ ok: false, error: { code: 'TRANSLATION_ERROR', message: 'Failed to process speech caption' } });
+      }
     }
   });
 

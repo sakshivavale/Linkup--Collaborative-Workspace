@@ -22,6 +22,8 @@ import {
   ShieldAlert,
   ExternalLink,
   Sparkles,
+  MoreVertical,
+  Subtitles,
 } from 'lucide-react';
 import { Session, CodeState } from '@linkup/shared';
 import { useRoom } from './useRoom';
@@ -38,6 +40,7 @@ import { useAuth } from '../../context/AuthContext';
 import { getGuestSession } from '../../lib/guestSession';
 import { PermissionToastContainer } from './PermissionToast';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { LiveCaptions } from '../../components/LiveCaptions';
 import { useAiAssistant } from '../../context/AiAssistantContext';
 
 // ─── Tab & sidebar definitions ───────────────────────────────────────────────
@@ -70,6 +73,9 @@ export const RoomPage: React.FC = () => {
   const [mainTab, setMainTab] = useState<MainTab>('live');
   const [sideTab, setSideTab] = useState<SideTab>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showCaptions, setShowCaptions] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   // US-LIVE-07: Auto-reconnect state on Socket.IO or network drop
   const [isReconnecting, setIsReconnecting] = useState(false);
@@ -104,6 +110,30 @@ export const RoomPage: React.FC = () => {
 
   // AI Teaching Assistant Agent integration (FEAT-AI-01)
   const { toggleDrawer, isOpen: isAiDrawerOpen, setActiveCodeSnippet } = useAiAssistant();
+
+  // Close header "More" dropdown when clicking outside or pressing Escape
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMoreMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [moreMenuOpen]);
 
   // Synchronize active Monaco editor code into AI context
   useEffect(() => {
@@ -666,7 +696,7 @@ export const RoomPage: React.FC = () => {
       )}
 
       {/* ── Room Header ─────────────────────────────────────────────────────── */}
-      <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 z-10">
+      <header className="shrink-0 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-sm px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 z-30">
         {/* Left group: breadcrumb, title, session status & controls */}
         <div className="flex items-center gap-2.5 flex-wrap min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
@@ -911,6 +941,62 @@ export const RoomPage: React.FC = () => {
           >
             <MessageSquare className="w-4 h-4" />
           </button>
+
+          {/* More options menu (Google Meet style) */}
+          <div className="relative" ref={moreMenuRef}>
+            <button
+              id="room-more-menu-btn"
+              data-testid="room-more-menu-btn"
+              type="button"
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+              aria-expanded={moreMenuOpen}
+              aria-haspopup="menu"
+              title="More options"
+              aria-label="More options"
+              className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+                moreMenuOpen || showCaptions
+                  ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+              }`}
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {moreMenuOpen && (
+              <div
+                id="room-more-menu-dropdown"
+                data-testid="room-more-menu-dropdown"
+                role="menu"
+                aria-label="More room options"
+                className="absolute right-0 mt-2 w-60 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/40 p-1.5 z-50 text-slate-100"
+              >
+                <button
+                  id="room-more-toggle-captions-btn"
+                  data-testid="room-more-toggle-captions-btn"
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={showCaptions}
+                  onClick={() => {
+                    setShowCaptions((prev) => !prev);
+                    setMoreMenuOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-100 hover:bg-indigo-500/20 hover:text-white transition-colors cursor-pointer text-left"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Subtitles className="w-4 h-4 text-indigo-400 shrink-0" />
+                    <span className="truncate">
+                      {showCaptions ? 'Turn off Live Captions' : 'Turn on Live Captions'}
+                    </span>
+                  </span>
+                  {showCaptions && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/25 text-indigo-300 border border-indigo-400/30 shrink-0">
+                      ON
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -986,7 +1072,7 @@ export const RoomPage: React.FC = () => {
       {/* ── Body: main content column (tabs + workspace) + aligned sidebar ── */}
       <div className="flex flex-1 overflow-hidden min-h-0">
         {/* Main content column */}
-        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
           {/* Sub-navigation tab bar */}
           <nav
             id="room-main-tabs"
@@ -1030,7 +1116,7 @@ export const RoomPage: React.FC = () => {
 
           {/* Main content area */}
           <main
-            className="flex-1 overflow-y-auto p-4 sm:p-6 min-h-0"
+            className={`flex-1 overflow-y-auto p-4 sm:p-6 min-h-0 ${showCaptions ? 'pb-24' : ''}`}
             id={`room-tab-panel-${mainTab}`}
             role="tabpanel"
           >
@@ -1072,6 +1158,16 @@ export const RoomPage: React.FC = () => {
               )}
             </ErrorBoundary>
           </main>
+
+          {/* Real-Time Regional Language Captions (English -> Marathi & Hindi) */}
+          {showCaptions && (
+            <LiveCaptions
+              socket={socket}
+              roomCode={roomId!}
+              isTeacher={room.myRole === 'host'}
+              onClose={() => setShowCaptions(false)}
+            />
+          )}
         </div>
 
 

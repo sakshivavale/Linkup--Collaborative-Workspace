@@ -29,6 +29,8 @@ CRITICAL RULES FOR ALL REPLIES:
 5. Code Guidance:
    - Give a short, simple explanation with a tiny correct code snippet in the right language when needed.
    - Always use proper markdown code blocks matching the discussed language.
+
+CRITICAL LANGUAGE RULE: If the user asks to reply in Marathi (e.g., 'marathi madhe', 'mala marathi pahije'), respond 100% in simple Marathi using Devanagari script. Do NOT reply in Hindi or Hinglish.
 `.trim();
 
 const GROQ_FALLBACK_MODELS = [
