@@ -22,7 +22,6 @@ import {
   ShieldAlert,
   ExternalLink,
   Sparkles,
-  MoreVertical,
   Subtitles,
 } from 'lucide-react';
 import { Session, CodeState } from '@linkup/shared';
@@ -74,8 +73,6 @@ export const RoomPage: React.FC = () => {
   const [sideTab, setSideTab] = useState<SideTab>('chat');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showCaptions, setShowCaptions] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
   // US-LIVE-07: Auto-reconnect state on Socket.IO or network drop
   const [isReconnecting, setIsReconnecting] = useState(false);
@@ -110,30 +107,6 @@ export const RoomPage: React.FC = () => {
 
   // AI Teaching Assistant Agent integration (FEAT-AI-01)
   const { toggleDrawer, isOpen: isAiDrawerOpen, setActiveCodeSnippet } = useAiAssistant();
-
-  // Close header "More" dropdown when clicking outside or pressing Escape
-  useEffect(() => {
-    if (!moreMenuOpen) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
-        setMoreMenuOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMoreMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [moreMenuOpen]);
 
   // Synchronize active Monaco editor code into AI context
   useEffect(() => {
@@ -609,7 +582,7 @@ export const RoomPage: React.FC = () => {
     }
   };
 
-  // Close the "More" dropdown on outside click
+  // Close the "More" dropdown on outside click or Escape key
   useEffect(() => {
     if (!isMoreMenuOpen) return;
     const handlePointerDown = (e: MouseEvent) => {
@@ -617,8 +590,17 @@ export const RoomPage: React.FC = () => {
         setIsMoreMenuOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsMoreMenuOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handlePointerDown);
-    return () => document.removeEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isMoreMenuOpen]);
 
   // AC-2: Non-member → redirect to dashboard with a flash message (US-ERR-05 AC-2)
@@ -867,94 +849,19 @@ export const RoomPage: React.FC = () => {
             </div>
           )}
 
-          {/* US-ATT-04/US-ATT-06 & Rename: Host "More" dropdown menu */}
-          {room.myRole === 'host' && (
-            <div className="relative" ref={moreMenuRef}>
-              <button
-                id="room-header-more-btn"
-                data-testid="room-header-more-btn"
-                type="button"
-                onClick={() => setIsMoreMenuOpen((v) => !v)}
-                title="More options"
-                aria-label="More options"
-                aria-haspopup="menu"
-                aria-expanded={isMoreMenuOpen}
-                className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
-                  isMoreMenuOpen
-                    ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
-                    : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
-                }`}
-              >
-                <MoreVertical className="w-4 h-4" />
-              </button>
-
-              {isMoreMenuOpen && (
-                <div
-                  id="room-header-more-menu"
-                  data-testid="room-header-more-menu"
-                  role="menu"
-                  className="absolute right-0 top-9 z-30 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg shadow-slate-900/10 dark:shadow-black/40 py-1 overflow-hidden"
-                >
-                  <button
-                    id="room-header-rename-room-btn"
-                    data-testid="room-header-rename-room-btn"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsMoreMenuOpen(false);
-                      setIsEditModalOpen(true);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span>Rename Room</span>
-                  </button>
-                  <Link
-                    to={`/rooms/${roomId}/attendance`}
-                    id="room-attendance-link"
-                    data-testid="room-attendance-link"
-                    role="menuitem"
-                    onClick={() => setIsMoreMenuOpen(false)}
-                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                  >
-                    <ClipboardList className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span>Attendance</span>
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Sidebar toggle */}
-          <button
-            id="room-sidebar-toggle"
-            type="button"
-            onClick={() => setSidebarOpen(v => !v)}
-            title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-            aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-            aria-pressed={sidebarOpen}
-            className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
-              sidebarOpen
-                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
-            }`}
-          >
-            <MessageSquare className="w-4 h-4" />
-          </button>
-
-          {/* More options menu (Google Meet style) */}
+          {/* US-ATT-04/US-ATT-06, Rename & Live Captions: "More" dropdown menu */}
           <div className="relative" ref={moreMenuRef}>
             <button
-              id="room-more-menu-btn"
-              data-testid="room-more-menu-btn"
+              id="room-header-more-btn"
+              data-testid="room-header-more-btn"
               type="button"
-              onClick={() => setMoreMenuOpen((prev) => !prev)}
-              aria-expanded={moreMenuOpen}
-              aria-haspopup="menu"
+              onClick={() => setIsMoreMenuOpen((v) => !v)}
               title="More options"
               aria-label="More options"
+              aria-haspopup="menu"
+              aria-expanded={isMoreMenuOpen}
               className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
-                moreMenuOpen || showCaptions
+                isMoreMenuOpen || showCaptions
                   ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
                   : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
               }`}
@@ -962,14 +869,44 @@ export const RoomPage: React.FC = () => {
               <MoreVertical className="w-4 h-4" />
             </button>
 
-            {moreMenuOpen && (
+            {isMoreMenuOpen && (
               <div
-                id="room-more-menu-dropdown"
-                data-testid="room-more-menu-dropdown"
+                id="room-header-more-menu"
+                data-testid="room-header-more-menu"
                 role="menu"
                 aria-label="More room options"
-                className="absolute right-0 mt-2 w-60 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl shadow-black/40 p-1.5 z-50 text-slate-100"
+                className="absolute right-0 top-10 z-50 w-60 rounded-2xl border border-slate-700/80 bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-black/40 p-1.5 text-slate-100"
               >
+                {room.myRole === 'host' && (
+                  <>
+                    <button
+                      id="room-header-rename-room-btn"
+                      data-testid="room-header-rename-room-btn"
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsMoreMenuOpen(false);
+                        setIsEditModalOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-100 hover:bg-indigo-500/20 hover:text-white transition-colors cursor-pointer text-left"
+                    >
+                      <Edit3 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Rename Room</span>
+                    </button>
+                    <Link
+                      to={`/rooms/${roomId}/attendance`}
+                      id="room-attendance-link"
+                      data-testid="room-attendance-link"
+                      role="menuitem"
+                      onClick={() => setIsMoreMenuOpen(false)}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-100 hover:bg-indigo-500/20 hover:text-white transition-colors"
+                    >
+                      <ClipboardList className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>Attendance</span>
+                    </Link>
+                    <div className="my-1 border-t border-slate-800" />
+                  </>
+                )}
                 <button
                   id="room-more-toggle-captions-btn"
                   data-testid="room-more-toggle-captions-btn"
@@ -978,7 +915,7 @@ export const RoomPage: React.FC = () => {
                   aria-checked={showCaptions}
                   onClick={() => {
                     setShowCaptions((prev) => !prev);
-                    setMoreMenuOpen(false);
+                    setIsMoreMenuOpen(false);
                   }}
                   className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-100 hover:bg-indigo-500/20 hover:text-white transition-colors cursor-pointer text-left"
                 >
@@ -997,6 +934,23 @@ export const RoomPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Sidebar toggle */}
+          <button
+            id="room-sidebar-toggle"
+            type="button"
+            onClick={() => setSidebarOpen(v => !v)}
+            title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            aria-pressed={sidebarOpen}
+            className={`h-8 w-8 inline-flex items-center justify-center shrink-0 rounded-xl border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 cursor-pointer ${
+              sidebarOpen
+                ? 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200/80 dark:border-indigo-500/30 text-indigo-600 dark:text-indigo-400'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:border-slate-200 dark:hover:border-slate-700'
+            }`}
+          >
+            <MessageSquare className="w-4 h-4" />
+          </button>
         </div>
       </header>
 
