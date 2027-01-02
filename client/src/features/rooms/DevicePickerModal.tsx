@@ -86,17 +86,19 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
     };
   }, [isOpen, onStartPreview, onStopPreview]);
 
-  // Bind preview stream to video element
+  // Bind preview stream to video element (re-runs when modal opens or tab switches back to video/all)
   useEffect(() => {
-    if (previewVideoRef.current) {
-      if (previewStream) {
-        previewVideoRef.current.srcObject = previewStream;
-        previewVideoRef.current.play().catch(() => {});
-      } else {
-        previewVideoRef.current.srcObject = null;
+    const videoEl = previewVideoRef.current;
+    if (!videoEl) return;
+    if (previewStream) {
+      if (videoEl.srcObject !== previewStream) {
+        videoEl.srcObject = previewStream;
       }
+      videoEl.play().catch(() => {});
+    } else {
+      videoEl.srcObject = null;
     }
-  }, [previewStream]);
+  }, [previewStream, isOpen, activeTab]);
 
   if (!isOpen) return null;
 
@@ -155,7 +157,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
     <div
       id="device-picker-modal-backdrop"
       data-testid="device-picker-modal-backdrop"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -169,7 +171,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
         className="relative w-full max-w-xl rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl shadow-indigo-950/40 text-slate-100 overflow-hidden flex flex-col max-h-[90vh]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-800/80 bg-slate-900/90">
+        <div className="shrink-0 flex items-center justify-between px-6 py-5 border-b border-slate-800/80 bg-slate-900/90">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
               <Sliders className="w-5 h-5" />
@@ -274,7 +276,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
         )}
 
         {/* Category Filter Tabs */}
-        <div className="flex border-b border-slate-800/80 px-6 bg-slate-900/60">
+        <div className="shrink-0 flex border-b border-slate-800/80 px-6 bg-slate-900/60">
           <button
             type="button"
             id="device-tab-all"
@@ -317,7 +319,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto space-y-6 flex-1">
+        <div className="p-6 flex-1 overflow-y-auto overflow-x-hidden min-h-0 space-y-6">
           {/* ── 1. Microphone (Audio Input) ── */}
           {(activeTab === 'all' || activeTab === 'audio') && (
             <div className="space-y-3 p-4 rounded-2xl bg-slate-950/40 border border-slate-800/70">
@@ -509,7 +511,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-800/80 bg-slate-900/90 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 border-t border-slate-800/80 bg-slate-900/90 flex items-center justify-between">
           <p className="text-[11px] text-slate-400">
             Selected devices are automatically saved for your upcoming sessions.
           </p>
