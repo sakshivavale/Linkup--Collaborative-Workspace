@@ -87,6 +87,7 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
     processedStream,
   } = useVideoEffects(previewStream);
 
+<<<<<<< HEAD
   const onStartPreviewRef = useRef(onStartPreview);
   const onStopPreviewRef = useRef(onStopPreview);
   onStartPreviewRef.current = onStartPreview;
