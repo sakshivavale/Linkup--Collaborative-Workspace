@@ -13,6 +13,12 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { DeviceInfo } from './useMediaDevices';
+import {
+  useVideoEffects,
+  PRESET_BACKGROUNDS,
+  BackgroundEffect,
+  FilterEffect,
+} from './useVideoEffects';
 
 interface DevicePickerModalProps {
   isOpen: boolean;
@@ -69,36 +75,47 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
   inCall = false,
 }) => {
   const [activeTab, setActiveTab] = useState<'all' | 'audio' | 'video'>('all');
+  const [effectsTab, setEffectsTab] = useState<'backgrounds' | 'filters' | 'appearance'>('backgrounds');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isTestingSound, setIsTestingSound] = useState(false);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  // Mount/unmount camera preview when modal opens/closes
-  useEffect(() => {
-    if (isOpen && onStartPreview) {
-      onStartPreview();
-    }
-    return () => {
-      if (onStopPreview) {
-        onStopPreview();
-      }
-    };
-  }, [isOpen, onStartPreview, onStopPreview]);
+  const {
+    settings: effectSettings,
+    updateSettings: updateEffectSettings,
+    processedStream,
+  } = useVideoEffects(previewStream);
 
-  // Bind preview stream to video element (re-runs when modal opens or tab switches back to video/all)
+<<<<<<< HEAD
+  const onStartPreviewRef = useRef(onStartPreview);
+  const onStopPreviewRef = useRef(onStopPreview);
+  onStartPreviewRef.current = onStartPreview;
+  onStopPreviewRef.current = onStopPreview;
+
+  // Mount/unmount camera preview only when modal opens/closes
+  useEffect(() => {
+    if (!isOpen) return;
+    onStartPreviewRef.current?.();
+    return () => {
+      onStopPreviewRef.current?.();
+    };
+  }, [isOpen]);
+
+  // Bind processed preview stream to video element (re-runs when modal opens or tab switches back to video/all)
   useEffect(() => {
     const videoEl = previewVideoRef.current;
     if (!videoEl) return;
-    if (previewStream) {
-      if (videoEl.srcObject !== previewStream) {
-        videoEl.srcObject = previewStream;
+    const streamToBind = processedStream || previewStream;
+    if (streamToBind) {
+      if (videoEl.srcObject !== streamToBind) {
+        videoEl.srcObject = streamToBind;
       }
       videoEl.play().catch(() => {});
     } else {
       videoEl.srcObject = null;
     }
-  }, [previewStream, isOpen, activeTab]);
+  }, [processedStream, previewStream, isOpen, activeTab]);
 
   if (!isOpen) return null;
 
@@ -447,6 +464,162 @@ export const DevicePickerModal: React.FC<DevicePickerModalProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Google Meet-style Backgrounds and effects (visible only when camera is on) */}
+            {previewStream && (
+              <div
+                id="device-video-effects-section"
+                data-testid="device-video-effects-section"
+                className="pt-2 space-y-3 border-t border-slate-800/80"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-200 tracking-wide uppercase">
+                    Backgrounds and effects
+                  </span>
+                </div>
+
+                {/* 3 Effects Tabs: Backgrounds | Filters | Appearance */}
+                <div className="flex border-b border-slate-800/80 gap-1">
+                  {(['backgrounds', 'filters', 'appearance'] as const).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setEffectsTab(tab)}
+                      className={`px-3 py-1.5 text-xs font-semibold capitalize border-b-2 transition-colors ${
+                        effectsTab === tab
+                          ? 'border-indigo-500 text-indigo-400'
+                          : 'border-transparent text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Tab 1: Backgrounds */}
+                {effectsTab === 'backgrounds' && (
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'none', label: 'None' },
+                          { id: 'slight-blur', label: 'Slight Blur' },
+                          { id: 'strong-blur', label: 'Strong Blur' },
+                        ] as { id: BackgroundEffect; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => updateEffectSettings({ background: opt.id })}
+                          className={`px-2.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                            effectSettings.background === opt.id
+                              ? 'bg-indigo-600/20 border-indigo-500 text-indigo-300'
+                              : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {PRESET_BACKGROUNDS.map((bg) => (
+                        <button
+                          key={bg.id}
+                          type="button"
+                          onClick={() => updateEffectSettings({ background: bg.id })}
+                          className={`relative group rounded-xl overflow-hidden aspect-video border-2 transition-all ${
+                            effectSettings.background === bg.id
+                              ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                              : 'border-slate-800 hover:border-slate-600'
+                          }`}
+                          title={bg.label}
+                        >
+                          <img
+                            src={bg.url}
+                            alt={bg.label}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                          <div className="absolute inset-x-0 bottom-0 bg-black/60 px-1.5 py-0.5 text-[10px] text-white truncate">
+                            {bg.label}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Tab 2: Filters */}
+                {effectsTab === 'filters' && (
+                  <div className="grid grid-cols-5 gap-2">
+                    {(
+                      [
+                        { id: 'none', label: 'None' },
+                        { id: 'warm', label: 'Warm' },
+                        { id: 'cool', label: 'Cool' },
+                        { id: 'vintage', label: 'Vintage' },
+                        { id: 'bw', label: 'B&W' },
+                      ] as { id: FilterEffect; label: string }[]
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => updateEffectSettings({ filter: f.id })}
+                        className={`px-2 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                          effectSettings.filter === f.id
+                            ? 'bg-indigo-600/20 border-indigo-500 text-indigo-300'
+                            : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Tab 3: Appearance */}
+                {effectsTab === 'appearance' && (
+                  <div className="space-y-3 pt-1">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs text-slate-300">
+                        <span>Brightness</span>
+                        <span className="font-mono text-[11px] text-slate-400">
+                          {effectSettings.brightness}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={50}
+                        max={150}
+                        value={effectSettings.brightness}
+                        onChange={(e) =>
+                          updateEffectSettings({ brightness: Number(e.target.value) })
+                        }
+                        className="w-full accent-indigo-500 cursor-pointer"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs text-slate-300">
+                        <span>Smoothness / Touch-up</span>
+                        <span className="font-mono text-[11px] text-slate-400">
+                          {effectSettings.smoothness}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={effectSettings.smoothness}
+                        onChange={(e) =>
+                          updateEffectSettings({ smoothness: Number(e.target.value) })
+                        }
+                        className="w-full accent-indigo-500 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
