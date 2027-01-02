@@ -12,6 +12,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
     "@linkup/shared": "*",
+    "@mediapipe/selfie_segmentation": "^0.1.1675465747",
     "@monaco-editor/react": "^4.7.0",
     "@supabase/supabase-js": "^2.45.4",
     "lucide-react": "^0.446.0",
