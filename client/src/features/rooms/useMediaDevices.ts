@@ -574,17 +574,6 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
    * Start preview for camera in settings modal
    */
   const startCameraPreview = useCallback(async () => {
-    // If already in a live call with an active video track, clone it instead of fighting for webcam access
-    const activeVideoTrack = localStream?.getVideoTracks().find((t) => t.readyState === 'live');
-    if (activeVideoTrack) {
-      const clonedStream = new MediaStream([activeVideoTrack.clone()]);
-      setPreviewStream((prev) => {
-        if (prev) prev.getTracks().forEach((t) => t.stop());
-        return clonedStream;
-      });
-      return;
-    }
-
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       return;
     }
@@ -602,10 +591,7 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
           throw devErr;
         }
       }
-      setPreviewStream((prev) => {
-        if (prev) prev.getTracks().forEach((t) => t.stop());
-        return stream;
-      });
+      setPreviewStream(stream);
     } catch (err: any) {
       console.warn('[useMediaDevices] startCameraPreview error:', err);
       if (isPermissionDeniedError(err)) {
@@ -613,19 +599,17 @@ export function useMediaDevices(options: UseMediaDevicesOptions = {}) {
         setPermissionErrorMessage(PERMISSION_DENIED_MESSAGE);
       }
     }
-  }, [selectedVideoInput, localStream]);
+  }, [selectedVideoInput]);
 
   /**
    * Stop camera preview
    */
   const stopCameraPreview = useCallback(() => {
-    setPreviewStream((prev) => {
-      if (prev) {
-        prev.getTracks().forEach((track) => track.stop());
-      }
-      return null;
-    });
-  }, []);
+    if (previewStream) {
+      previewStream.getTracks().forEach((track) => track.stop());
+      setPreviewStream(null);
+    }
+  }, [previewStream]);
 
   /**
    * Immediately stops all active audio tracks and cleans up audio meters (US-ERR-04)
